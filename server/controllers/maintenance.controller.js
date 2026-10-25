@@ -324,6 +324,7 @@ exports.createOrder = async (req, res, next) => {
       amount: maintenance.total_amount * 100, // Razorpay expects amount in paise
       currency: 'INR',
       receipt: `maint_${maintenance._id}`,
+      payment_capture: 1,
       notes: {
         maintenance_id: maintenance._id.toString(),
         flat_no: maintenance.flat_no,
@@ -388,7 +389,7 @@ exports.createOrder = async (req, res, next) => {
         prefill: {
           name: req.user.name,
           email: req.user.email,
-          contact: req.user.phone
+          contact: req.user.phone ? req.user.phone.replace(/\s+/g, '') : ''
         }
       }
     });

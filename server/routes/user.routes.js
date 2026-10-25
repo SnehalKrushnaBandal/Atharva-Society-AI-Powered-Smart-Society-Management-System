@@ -12,6 +12,15 @@ router.get('/', authorize('manager', 'admin'), userController.getAllUsers);
 // GET /api/users/flats/available - Get unregistered flats
 router.get('/flats/available', userController.getAvailableFlats);
 
+// GET /api/users/pending-registrations - Get pending registrations (Manager, Admin)
+router.get('/pending-registrations', authorize('manager', 'admin'), userController.getPendingRegistrations);
+
+// PUT /api/users/:id/approve - Approve user registration (Manager, Admin)
+router.put('/:id/approve', authorize('manager', 'admin'), userController.approveRegistration);
+
+// PUT /api/users/:id/reject - Reject user registration (Manager, Admin)
+router.put('/:id/reject', authorize('manager', 'admin'), userController.rejectRegistration);
+
 // GET /api/users/:id - Get user by ID (Manager, Admin)
 router.get('/:id', authorize('manager', 'admin'), userController.getUserById);
 

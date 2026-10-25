@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Components } from 'react-markdown';
@@ -18,6 +19,8 @@ import {
   User,
   X,
   ChevronDown,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 
 interface ChatMessage {
@@ -238,6 +241,21 @@ function AssistantMessage({ content }: { content: string }) {
   );
 }
 
+/**
+ * Safely resolves browser Web Speech API SpeechRecognition constructor across vendors
+ */
+function getSpeechRecognition(): any {
+  if (typeof window === 'undefined') return null;
+  return (
+    (window as any).SpeechRecognition ||
+    (window as any).webkitSpeechRecognition ||
+    null
+  );
+}
+
+// Configurable recognition language (Indian English by default, easily extensible)
+const DEFAULT_RECOGNITION_LANG = 'en-IN';
+
 export function AiAssistantWidget({ userRole: propUserRole, userName: propUserName }: AiAssistantWidgetProps) {
   const { user } = useAuth();
   const role = propUserRole || user?.role || 'resident';
@@ -249,8 +267,141 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Voice speech recognition state
+  const [mounted, setMounted] = useState(false);
+  const [isSpeechSupported, setIsSpeechSupported] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<any>(null);
+  const baseTextRef = useRef<string>('');
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Check speech recognition capability
+  useEffect(() => {
+    setIsSpeechSupported(Boolean(getSpeechRecognition()));
+  }, []);
+
+  // Auto-dismiss transient speech notice after 5 seconds
+  useEffect(() => {
+    if (!speechNotice) return;
+    const timer = setTimeout(() => {
+      setSpeechNotice(null);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [speechNotice]);
+
+  const stopListening = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        try {
+          recognitionRef.current.abort();
+        } catch {}
+      }
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
+  }, []);
+
+  const startListening = useCallback(() => {
+    if (isListening || loading) return;
+
+    const SpeechClass = getSpeechRecognition();
+    if (!SpeechClass) {
+      setSpeechNotice('Voice input is not supported in this browser. Please use Chrome, Edge, or Safari.');
+      return;
+    }
+
+    // Stop any existing instance cleanly
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {}
+      recognitionRef.current = null;
+    }
+
+    try {
+      setSpeechNotice(null);
+      baseTextRef.current = input.trim();
+
+      const recognition = new SpeechClass();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = DEFAULT_RECOGNITION_LANG;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setSpeechNotice(null);
+      };
+
+      recognition.onresult = (event: any) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+
+        const base = baseTextRef.current;
+        const newText = base ? `${base} ${transcript}` : transcript;
+        setInput(newText);
+      };
+
+      recognition.onerror = (event: any) => {
+        console.warn('Speech recognition error:', event.error);
+        setIsListening(false);
+        recognitionRef.current = null;
+
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setSpeechNotice('Microphone access was denied. Please allow microphone permissions in your browser.');
+        } else if (event.error === 'no-speech') {
+          setSpeechNotice('No speech detected. Click the mic to try again.');
+        } else if (event.error === 'network') {
+          setSpeechNotice('Network issue with speech recognition service.');
+        } else if (event.error !== 'aborted') {
+          setSpeechNotice(`Voice input error: ${event.error}`);
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (err: any) {
+      console.error('Speech recognition start failed:', err);
+      setIsListening(false);
+      recognitionRef.current = null;
+      setSpeechNotice('Could not start microphone. Please try again.');
+    }
+  }, [isListening, loading, input]);
+
+  // Clean up speech recognition on component unmount
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {}
+        recognitionRef.current = null;
+      }
+    };
+  }, []);
+
+  // Stop listening if assistant modal is closed
+  useEffect(() => {
+    if (!isOpen && isListening) {
+      stopListening();
+    }
+  }, [isOpen, isListening, stopListening]);
 
   const isManager = ['manager', 'admin'].includes(role);
 
@@ -287,6 +438,10 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
   }, [isOpen]);
 
   const handleSendMessage = async (textToSend?: string) => {
+    if (isListening) {
+      stopListening();
+    }
+
     const query = (textToSend || input).trim();
     if (!query || loading) return;
 
@@ -335,14 +490,20 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
   };
 
   const handleClearHistory = () => {
+    stopListening();
     setMessages([]);
     setErrorMessage(null);
+    setSpeechNotice(null);
   };
 
   return (
     <>
       {/* Floating Launcher Button */}
-      <div className="fixed bottom-6 right-4 sm:right-6 z-50 flex items-center gap-2">
+      <div
+        className={`fixed bottom-[4.75rem] lg:bottom-6 right-3 sm:right-6 z-40 items-center gap-2 select-none ${
+          isOpen ? 'hidden sm:flex' : 'flex'
+        }`}
+      >
         {!isOpen && (
           <span className="hidden md:inline-flex px-3 py-1.5 bg-slate-900/95 text-white text-xs font-semibold rounded-xl shadow-lg border border-slate-700/80 animate-in fade-in slide-in-from-right-2 pointer-events-none">
             Atharva AI Assistant
@@ -351,7 +512,7 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
         <button
           onClick={() => setIsOpen(!isOpen)}
           aria-label={isOpen ? 'Close Atharva AI Assistant' : 'Open Atharva AI Assistant'}
-          className={`w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-gradient-to-r from-teal-800 via-teal-700 to-slate-900 text-white shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all duration-200 border-2 border-teal-400/30 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-teal-500/40 relative group cursor-pointer ${
+          className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-r from-teal-800 via-teal-700 to-slate-900 text-white shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all duration-200 border-2 border-teal-400/30 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-teal-500/40 relative group cursor-pointer ${
             isOpen ? 'ring-2 ring-teal-400' : ''
           }`}
         >
@@ -367,9 +528,9 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
       </div>
 
       {/* Expanded Floating Chat Panel */}
-      {isOpen && (
+      {isOpen && mounted && createPortal(
         <div
-          className="fixed bottom-22 sm:bottom-24 right-3 sm:right-6 z-50 w-[calc(100vw-1.5rem)] sm:w-[400px] h-[540px] max-h-[calc(100vh-7.5rem)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-4"
+          className="fixed inset-x-2 top-[4.75rem] bottom-[4.75rem] sm:inset-x-auto sm:left-auto sm:right-6 sm:top-auto sm:bottom-24 sm:w-[410px] sm:h-[min(560px,calc(100vh-7.5rem))] sm:max-h-[560px] z-[60] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in duration-200"
           role="dialog"
           aria-label="Atharva AI Assistant Chat Window"
         >
@@ -379,17 +540,9 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
               <div className="w-8 h-8 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-300 shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h3 className="text-sm font-bold tracking-tight text-white truncate">
-                    Atharva AI Assistant
-                  </h3>
-                  <Badge className="bg-teal-500/20 text-teal-200 border-teal-400/30 text-[9px] px-1.5 py-0 shrink-0">
-                    Groq Llama-3
-                  </Badge>
-                </div>
-                <p className="text-[11px] text-teal-100/80 font-medium">Read-only smart support</p>
-              </div>
+              <h3 className="text-sm font-bold tracking-tight text-white truncate">
+                Atharva AI Assistant
+              </h3>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -411,6 +564,7 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
                 onClick={() => setIsOpen(false)}
                 className="h-7 w-7 text-teal-100 hover:text-white hover:bg-teal-800/60 rounded-lg"
                 aria-label="Close AI Assistant"
+                title="Close AI Assistant"
               >
                 <X className="w-4 h-4" />
               </Button>
@@ -418,7 +572,7 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
           </div>
 
           {/* ── Messages ──────────────────────────────────────────────────────── */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/50 overflow-x-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-3 bg-slate-50/50 overscroll-contain">
             {/* Error Banner */}
             {errorMessage && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2">
@@ -474,14 +628,14 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
                   )}
 
                   <div
-                    className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 leading-relaxed overflow-x-hidden ${
+                    className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 leading-relaxed overflow-x-hidden break-words ${
                       msg.role === 'user'
                         ? 'bg-teal-700 text-white rounded-tr-xs shadow-xs text-xs'
                         : 'bg-white text-slate-800 border border-slate-200 rounded-tl-xs shadow-xs'
                     }`}
                   >
                     {msg.role === 'user' ? (
-                      <div className="whitespace-pre-wrap text-xs">{msg.content}</div>
+                      <div className="whitespace-pre-wrap break-words text-xs">{msg.content}</div>
                     ) : (
                       <AssistantMessage content={msg.content} />
                     )}
@@ -523,16 +677,51 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
             <div ref={messagesEndRef} />
           </div>
 
+          {/* Listening Indicator Banner */}
+          {isListening && (
+            <div className="px-3 py-1.5 bg-red-50 border-t border-red-100 flex items-center justify-between text-[11px] text-red-700 font-medium shrink-0 animate-in fade-in duration-150">
+              <span className="flex items-center gap-2">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600" />
+                </span>
+                Listening... Speak your question now
+              </span>
+              <button
+                type="button"
+                onClick={stopListening}
+                className="text-[10px] text-red-700 hover:text-red-900 font-bold underline cursor-pointer"
+              >
+                Stop / Done
+              </button>
+            </div>
+          )}
+
+          {/* Speech Error / Status Notice */}
+          {speechNotice && (
+            <div className="px-3 py-1.5 bg-amber-50 border-t border-amber-200 flex items-center justify-between text-[11px] text-amber-800 font-medium shrink-0 animate-in fade-in duration-150">
+              <span className="truncate pr-2">{speechNotice}</span>
+              <button
+                type="button"
+                onClick={() => setSpeechNotice(null)}
+                className="text-[10px] text-amber-700 hover:text-amber-900 font-bold shrink-0 p-0.5 cursor-pointer"
+                aria-label="Dismiss speech notice"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {/* ── Quick suggestion chips (visible after first message) ──────────── */}
           {messages.length > 0 && (
-            <div className="px-3 py-1.5 bg-slate-100/80 border-t border-slate-200/60 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0">
-              <span className="text-[10px] text-slate-400 font-semibold shrink-0">Ask:</span>
+            <div className="px-3 py-2 bg-slate-100/80 border-t border-slate-200/60 flex flex-wrap items-center gap-1.5 shrink-0">
+              <span className="text-[10px] text-slate-500 font-semibold shrink-0 mr-0.5">Ask:</span>
               {rolePills.slice(0, 3).map((pill, idx) => (
                 <button
                   key={idx}
                   onClick={() => handleSendMessage(pill)}
                   disabled={loading}
-                  className="text-[10px] px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 font-medium hover:bg-teal-50 hover:text-teal-800 hover:border-teal-200 transition-all shrink-0 disabled:opacity-50 whitespace-nowrap"
+                  className="text-[10px] leading-snug px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium hover:bg-teal-50 hover:text-teal-900 hover:border-teal-300 transition-all disabled:opacity-50 text-left whitespace-normal break-words shadow-2xs cursor-pointer"
                 >
                   {pill}
                 </button>
@@ -544,28 +733,59 @@ export function AiAssistantWidget({ userRole: propUserRole, userName: propUserNa
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              stopListening();
               handleSendMessage();
             }}
-            className="p-3 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0"
+            className="p-2.5 sm:p-3 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0"
           >
             <Input
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask Atharva AI…"
+              placeholder={isListening ? "Listening... Speak your query" : "Ask Atharva AI…"}
               disabled={loading}
-              className="flex-1 text-xs bg-slate-50 border-slate-200 focus:bg-white rounded-xl focus:border-teal-600 focus:ring-teal-600 h-9"
+              className={`flex-1 text-xs bg-slate-50 border-slate-200 focus:bg-white rounded-xl focus:border-teal-600 focus:ring-teal-600 h-9 transition-colors ${
+                isListening ? 'border-red-300 bg-red-50/30' : ''
+              }`}
             />
+            {/* Microphone Voice Input Button */}
+            <Button
+              type="button"
+              onClick={isListening ? stopListening : startListening}
+              disabled={loading}
+              variant="ghost"
+              size="icon"
+              className={`h-9 w-9 rounded-xl shrink-0 transition-all focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer ${
+                isListening
+                  ? 'bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 ring-2 ring-red-400 animate-pulse'
+                  : 'text-slate-500 hover:text-teal-700 hover:bg-teal-50'
+              }`}
+              aria-label={isListening ? 'Stop listening' : 'Start voice input'}
+              title={
+                !isSpeechSupported
+                  ? 'Voice input is not supported in this browser'
+                  : isListening
+                  ? 'Listening... Click to stop'
+                  : 'Click to speak'
+              }
+            >
+              {isListening ? (
+                <MicOff className="w-4 h-4 text-red-600" />
+              ) : (
+                <Mic className="w-4 h-4" />
+              )}
+            </Button>
             <Button
               type="submit"
               disabled={loading || !input.trim()}
-              className="bg-teal-700 hover:bg-teal-800 text-white rounded-xl h-9 px-3 shrink-0 text-xs font-semibold flex items-center gap-1 shadow-xs disabled:opacity-50"
+              className="bg-teal-700 hover:bg-teal-800 text-white rounded-xl h-9 px-3 shrink-0 text-xs font-semibold flex items-center gap-1 shadow-xs disabled:opacity-50 cursor-pointer"
             >
               <span>Send</span>
               <Send className="w-3 h-3" />
             </Button>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

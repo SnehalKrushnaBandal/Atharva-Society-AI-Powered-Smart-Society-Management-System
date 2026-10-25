@@ -12,6 +12,12 @@ router.get('/manager-exists', authController.checkManagerExists);
 // POST /api/auth/register - Register new resident
 router.post('/register', authController.register);
 
+// Registration verification routes (Email & Phone OTP)
+router.post('/send-registration-email-otp', authController.sendRegistrationEmailOTP);
+router.post('/verify-registration-email-otp', authController.verifyRegistrationEmailOTP);
+router.post('/send-registration-phone-otp', authController.sendRegistrationPhoneOTP);
+router.post('/verify-registration-phone-otp', authController.verifyRegistrationPhoneOTP);
+
 // POST /api/auth/login - Login user
 router.post('/login', authController.login);
 

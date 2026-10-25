@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Emergency } from '@/hooks/useEmergency';
 import { Siren, MapPin, Clock, X, Loader2 } from 'lucide-react';
@@ -21,8 +22,11 @@ export default function EmergencyBanner({
   canResolve = false,
   resolveLoading = false,
 }: EmergencyBannerProps) {
+  const { user } = useAuth();
   const [timeAgo, setTimeAgo] = useState<string>('');
   const [isResolving, setIsResolving] = useState(false);
+
+  const detailsHref = user?.role === 'watchman' ? '/watchman/emergency' : '/emergency';
 
   // Calculate time ago and update every minute
   useEffect(() => {
@@ -84,28 +88,28 @@ export default function EmergencyBanner({
       <div className="absolute inset-0 bg-red-400 animate-pulse opacity-30"></div>
       
       <div className="relative p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-start gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+          <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
             {/* Animated alert icon */}
-            <div className="flex-shrink-0">
-              <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center animate-pulse">
-                <Siren className="w-6 h-6 text-white" />
+            <div className="shrink-0">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/20 flex items-center justify-center animate-pulse">
+                <Siren className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
               </div>
             </div>
             
-            <div>
-              <h3 className="font-bold text-lg sm:text-xl flex items-center gap-2">
+            <div className="min-w-0">
+              <h3 className="font-bold text-base sm:text-xl flex items-center gap-2">
                 LIFT EMERGENCY
-                <span className="relative flex h-3 w-3">
+                <span className="relative flex h-2.5 w-2.5 sm:h-3 sm:w-3">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-white"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 sm:h-3 sm:w-3 bg-white"></span>
                 </span>
               </h3>
-              <p className="text-red-100 text-sm sm:text-base mt-1">
+              <p className="text-red-100 text-xs sm:text-base mt-0.5 sm:mt-1 leading-snug">
                 Someone is stuck in the lift! Immediate assistance required.
               </p>
-              <div className="flex flex-wrap items-center gap-3 mt-2 text-sm">
-                <span className="bg-white/20 px-2 py-0.5 rounded">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-2 text-xs sm:text-sm">
+                <span className="bg-white/20 px-2 py-0.5 rounded font-medium">
                   Flat {emergency.flat_no || emergency.triggered_by?.flat_no}
                 </span>
                 <span className="text-red-200">
@@ -115,21 +119,21 @@ export default function EmergencyBanner({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:flex-col sm:items-end">
-            <Link href="/emergency">
-              <Button
-                variant="secondary"
-                size="sm"
-                className="bg-white text-red-600 hover:bg-red-50"
-              >
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto shrink-0 pt-1 sm:pt-0">
+            <Button
+              asChild
+              variant="secondary"
+              size="sm"
+              className="bg-white text-red-600 hover:bg-red-50 w-full sm:w-auto justify-center font-bold text-xs"
+            >
+              <Link href={detailsHref}>
                 View Details
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             {canResolve && onResolve && (
               <Button
-                variant="outline"
                 size="sm"
-                className="border-white text-red-600 hover:bg-white/20"
+                className="bg-red-800 hover:bg-red-900 text-white border border-red-400/50 w-full sm:w-auto justify-center font-bold text-xs"
                 onClick={handleResolve}
                 disabled={isResolving || resolveLoading}
               >

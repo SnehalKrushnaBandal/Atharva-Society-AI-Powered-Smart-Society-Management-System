@@ -163,8 +163,7 @@ export default function ForgotPasswordPage() {
   const ProgressSteps = () => (
     <div className="flex items-center justify-center space-x-2 mb-5">
       <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-        step === 'email' ? 'bg-teal-700 text-white' :
-        step !== 'email' ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-500'
+        step === 'email' ? 'bg-teal-700 text-white' : 'bg-emerald-600 text-white'
       }`}>
         {step !== 'email' ? '✓' : '1'}
       </div>

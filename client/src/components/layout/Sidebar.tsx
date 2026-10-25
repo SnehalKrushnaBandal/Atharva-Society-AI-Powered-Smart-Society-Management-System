@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
+import api from '@/lib/api';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { SOCIETY_NAME, SOCIETY_TAGLINE } from '@/lib/constants';
 import {
@@ -61,8 +63,21 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { user } = useAuth();
   const [showMobileAdminMenu, setShowMobileAdminMenu] = useState(false);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
 
   const isAdmin = user && ['manager', 'admin'].includes(user.role);
+
+  // Fetch pending registrations count for managers/admins
+  useEffect(() => {
+    if (!isAdmin) return;
+    api.get('/users/pending-registrations')
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data?.data)) {
+          setPendingApprovalsCount(res.data.data.length);
+        }
+      })
+      .catch(() => {});
+  }, [isAdmin]);
 
   return (
     <>
@@ -119,16 +134,23 @@ export default function Sidebar() {
                 {adminItems.map((item) => (
                   <Link
                     key={item.href}
-                    href={item.href}
+                    href={item.href === '/admin/users' && pendingApprovalsCount > 0 ? '/admin/users?tab=pending' : item.href}
                     className={cn(
-                      'flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150',
+                      'flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150',
                       pathname === item.href
                         ? 'bg-teal-700 text-white shadow-md shadow-teal-900/40 font-bold'
                         : 'text-slate-400 hover:bg-slate-800 hover:text-white'
                     )}
                   >
-                    {item.icon}
-                    <span>{item.label}</span>
+                    <div className="flex items-center gap-3">
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </div>
+                    {item.href === '/admin/users' && pendingApprovalsCount > 0 && (
+                      <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                        {pendingApprovalsCount}
+                      </span>
+                    )}
                   </Link>
                 ))}
               </div>
@@ -179,16 +201,19 @@ export default function Sidebar() {
             <button
               onClick={() => setShowMobileAdminMenu(true)}
               className={cn(
-                'flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl transition-all',
+                'flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl transition-all relative',
                 pathname.startsWith('/admin')
                   ? 'text-teal-700 font-bold'
                   : 'text-slate-500 hover:text-slate-800'
               )}
             >
               <div className={cn(
-                'p-1.5 rounded-lg transition-all',
+                'p-1.5 rounded-lg transition-all relative',
                 pathname.startsWith('/admin') && 'bg-teal-50 text-teal-700'
               )}>
+                {pendingApprovalsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 border-2 border-white rounded-full shadow-xs" />
+                )}
                 <MoreHorizontal className="w-5 h-5" />
               </div>
               <span className="text-[10px] font-medium mt-0.5">Admin</span>
@@ -209,7 +234,14 @@ export default function Sidebar() {
           {/* Slide-up Panel */}
           <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white rounded-t-2xl z-[70] animate-in slide-in-from-bottom duration-300 border-t border-slate-200">
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-              <h3 className="font-bold text-sm text-slate-900">Administration Menu</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-sm text-slate-900">Administration Menu</h3>
+                {pendingApprovalsCount > 0 && (
+                  <Badge className="bg-amber-500 text-white text-[10px] px-1.5 py-0 font-bold rounded-full">
+                    {pendingApprovalsCount} Action Required
+                  </Badge>
+                )}
+              </div>
               <button
                 onClick={() => setShowMobileAdminMenu(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
@@ -222,17 +254,24 @@ export default function Sidebar() {
               {adminItems.map((item) => (
                 <Link
                   key={item.href}
-                  href={item.href}
+                  href={item.href === '/admin/users' && pendingApprovalsCount > 0 ? '/admin/users?tab=pending' : item.href}
                   onClick={() => setShowMobileAdminMenu(false)}
                   className={cn(
-                    'flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all',
+                    'flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all',
                     pathname === item.href
                       ? 'bg-teal-50 text-teal-800 font-bold'
                       : 'text-slate-600 hover:bg-slate-50'
                   )}
                 >
-                  {item.icon}
-                  <span>{item.label}</span>
+                  <div className="flex items-center gap-3">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </div>
+                  {item.href === '/admin/users' && pendingApprovalsCount > 0 && (
+                    <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-xs px-2 py-0.5 font-bold rounded-full">
+                      {pendingApprovalsCount} Pending
+                    </Badge>
+                  )}
                 </Link>
               ))}
             </div>

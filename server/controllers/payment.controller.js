@@ -59,11 +59,34 @@ exports.verifyPayment = async (req, res, next) => {
       });
     }
 
-    // Check if already paid
+    // Idempotency: if already paid, return success if same payment IDs match
     if (maintenance.status === 'paid') {
+      if (maintenance.razorpay_payment_id === razorpay_payment_id) {
+        // Same payment verified again — return success idempotently
+        const existingLog = await PaymentLog.findOne({ transaction_id: razorpay_payment_id });
+        return res.status(200).json({
+          success: true,
+          message: 'Payment already verified',
+          data: {
+            maintenance: {
+              id: maintenance._id,
+              status: maintenance.status,
+              amount: maintenance.total_amount,
+              month: maintenance.month,
+              year: maintenance.year
+            },
+            payment: existingLog ? {
+              id: existingLog._id,
+              transaction_id: razorpay_payment_id,
+              payment_date: existingLog.payment_date
+            } : null
+          }
+        });
+      }
+      // Different payment ID for an already-paid record — reject
       return res.status(400).json({
         success: false,
-        message: 'This maintenance has already been paid'
+        message: 'This maintenance has already been paid with a different payment'
       });
     }
 
@@ -111,23 +134,37 @@ exports.verifyPayment = async (req, res, next) => {
     }
 
     // Payment verified - Update maintenance record
+    const paidAt = new Date();
     maintenance.status = 'paid';
     maintenance.razorpay_payment_id = razorpay_payment_id;
+    maintenance.paid_date = paidAt;           // Fix: set paid_date so UI shows correct date
     await maintenance.save();
 
-    // Create payment log
+    // Create payment log — guard against duplicate (webhook may already have created one)
     const isSimulated = razorpay_order_id.startsWith('order_test_');
-    const paymentLog = await PaymentLog.create({
-      user_id: maintenance.user_id,
-      flat_no: maintenance.flat_no,
-      amount: maintenance.total_amount,
-      payment_date: new Date(),
-      transaction_id: razorpay_payment_id,
-      month: maintenance.month,
-      year: maintenance.year,
-      razorpay_order_id: razorpay_order_id,
-      razorpay_signature: isSimulated ? 'simulated_dev_payment' : razorpay_signature
-    });
+    let paymentLog = await PaymentLog.findOne({ transaction_id: razorpay_payment_id });
+    if (!paymentLog) {
+      try {
+        paymentLog = await PaymentLog.create({
+          user_id: maintenance.user_id,
+          flat_no: maintenance.flat_no,
+          amount: maintenance.total_amount,
+          payment_date: paidAt,
+          transaction_id: razorpay_payment_id,
+          month: maintenance.month,
+          year: maintenance.year,
+          razorpay_order_id: razorpay_order_id,
+          razorpay_signature: isSimulated ? 'simulated_dev_payment' : razorpay_signature
+        });
+      } catch (dupErr) {
+        // Race: webhook already inserted between our findOne and create
+        if (dupErr.code === 11000) {
+          paymentLog = await PaymentLog.findOne({ transaction_id: razorpay_payment_id });
+        } else {
+          throw dupErr;
+        }
+      }
+    }
 
     // Send confirmation email
     if (emailService && emailService.sendPaymentConfirmation) {
@@ -197,11 +234,12 @@ exports.handleWebhook = async (req, res, next) => {
       });
     }
 
-    // Verify webhook signature
-    const body = JSON.stringify(req.body);
+    // req.body is a raw Buffer (provided by express.raw() in server.js).
+    // Razorpay signs the exact bytes it sends — we must NOT JSON.stringify re-encode.
+    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body));
     const expectedSignature = crypto
       .createHmac('sha256', webhookSecret)
-      .update(body)
+      .update(rawBody)
       .digest('hex');
 
     if (signature !== expectedSignature) {
@@ -211,9 +249,10 @@ exports.handleWebhook = async (req, res, next) => {
       });
     }
 
-    // Process the webhook event
-    const event = req.body.event;
-    const payload = req.body.payload;
+    // Parse the event payload from the raw body
+    const parsed = JSON.parse(rawBody.toString('utf8'));
+    const event = parsed.event;
+    const payload = parsed.payload;
 
     console.log('Received Razorpay webhook:', event);
 
@@ -266,8 +305,10 @@ async function handlePaymentCaptured(payload) {
     }
 
     // Update maintenance
+    const paidAt = payment.created_at ? new Date(payment.created_at * 1000) : new Date();
     maintenance.status = 'paid';
     maintenance.razorpay_payment_id = paymentId;
+    maintenance.paid_date = paidAt;           // Fix: set paid_date so UI shows correct date
     await maintenance.save();
 
     // Check if payment log exists
@@ -275,17 +316,22 @@ async function handlePaymentCaptured(payload) {
     
     if (!existingLog) {
       // Create payment log
-      await PaymentLog.create({
-        user_id: maintenance.user_id,
-        flat_no: maintenance.flat_no,
-        amount: maintenance.total_amount,
-        payment_date: new Date(payment.created_at * 1000),
-        transaction_id: paymentId,
-        month: maintenance.month,
-        year: maintenance.year,
-        razorpay_order_id: orderId,
-        razorpay_signature: 'webhook'
-      });
+      try {
+        await PaymentLog.create({
+          user_id: maintenance.user_id,
+          flat_no: maintenance.flat_no,
+          amount: maintenance.total_amount,
+          payment_date: paidAt,
+          transaction_id: paymentId,
+          month: maintenance.month,
+          year: maintenance.year,
+          razorpay_order_id: orderId,
+          razorpay_signature: 'webhook'
+        });
+      } catch (dupErr) {
+        if (dupErr.code !== 11000) throw dupErr;
+        // Race: verifyPayment already inserted — safe to ignore
+      }
     }
 
     console.log('Payment captured via webhook:', paymentId);

@@ -3,8 +3,8 @@ const router = express.Router();
 const paymentController = require('../controllers/payment.controller');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
 
-// POST /api/payment/webhook - Razorpay webhook handler (no auth - verified by signature)
-router.post('/webhook', paymentController.handleWebhook);
+// NOTE: POST /api/payment/webhook is mounted directly in server.js with express.raw()
+// for correct raw-body signature verification. Do NOT add it here.
 
 // Protected routes
 router.use(authenticate);

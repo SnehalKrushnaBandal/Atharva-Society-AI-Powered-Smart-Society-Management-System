@@ -60,17 +60,45 @@ interface RazorpayOptions {
     email: string;
     contact: string;
   };
-  theme: {
-    color: string;
+  notes?: Record<string, string>;
+  theme?: {
+    color?: string;
+    hide_topbar?: boolean;
   };
   modal?: {
     ondismiss?: () => void;
+    escape?: boolean;
+    backdropclose?: boolean;
+    animation?: boolean;
+  };
+  /** Checkout display config — used to ensure UPI is listed alongside other methods */
+  config?: {
+    display?: {
+      blocks?: Record<string, {
+        name: string;
+        instruments: Array<{
+          method: string;
+          flow?: string;
+          flows?: string[];
+          apps?: string[];
+        }>;
+      }>;
+      sequence?: string[];
+      preferences?: {
+        show_default_blocks?: boolean;
+      };
+    };
+  };
+  retry?: {
+    enabled?: boolean;
+    max_count?: number;
   };
 }
 
 interface RazorpayInstance {
   open: () => void;
   close: () => void;
+  on?: (event: string, callback: (response: any) => void) => void;
 }
 
 interface RazorpayResponse {
@@ -116,16 +144,16 @@ export default function MaintenancePage() {
     year: number;
   } | null>(null);
 
-  // Load Razorpay script
+  // Load Razorpay script safely
   useEffect(() => {
+    if (typeof window !== 'undefined' && window.Razorpay) return;
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) return;
+
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
     document.body.appendChild(script);
-
-    return () => {
-      document.body.removeChild(script);
-    };
   }, []);
 
   const fetchData = useCallback(async () => {
@@ -226,6 +254,39 @@ export default function MaintenancePage() {
         name: SOCIETY_NAME,
         description: `Maintenance for ${getMonthName(orderData.maintenance.month)} ${orderData.maintenance.year}`,
         order_id: orderData.order_id,
+        // Prioritize UPI & QR Code alongside other payment methods
+        config: {
+          display: {
+            blocks: {
+              upi: {
+                name: 'Pay using UPI / QR Code',
+                instruments: [
+                  {
+                    method: 'upi',
+                    flows: ['intent', 'qr', 'collect'],
+                    apps: ['google_pay', 'phonepe', 'paytm', 'bhim', 'cred'],
+                  },
+                ],
+              },
+              other: {
+                name: 'Cards, Netbanking & Wallets',
+                instruments: [
+                  { method: 'card' },
+                  { method: 'netbanking' },
+                  { method: 'wallet' },
+                ],
+              },
+            },
+            sequence: ['block.upi', 'block.other'],
+            preferences: {
+              show_default_blocks: true,
+            },
+          },
+        },
+        retry: {
+          enabled: true,
+          max_count: 3,
+        },
         handler: async (response: RazorpayResponse) => {
           try {
             // Verify payment
@@ -282,6 +343,17 @@ export default function MaintenancePage() {
       };
 
       const razorpay = new window.Razorpay(options);
+      if (typeof razorpay.on === 'function') {
+        razorpay.on('payment.failed', (response: any) => {
+          console.warn('Razorpay payment failed event:', response?.error);
+          toast({
+            title: 'Payment Failed',
+            description: response?.error?.description || 'Your payment was declined or could not be processed.',
+            variant: 'destructive',
+          });
+          setPaying(false);
+        });
+      }
       razorpay.open();
     } catch (error) {
       console.error('Payment error:', error);
@@ -403,50 +475,50 @@ export default function MaintenancePage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Society Maintenance</h1>
-          <p className="text-gray-600 mt-1">Manage, inspect, and pay your monthly maintenance bills</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Society Maintenance</h1>
+          <p className="text-xs sm:text-sm text-gray-600 mt-1">Manage, inspect, and pay your monthly maintenance bills</p>
         </div>
       </div>
 
       {/* Rules & Overview Banner */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <Card className="bg-white border-slate-200 shadow-sm">
-          <CardContent className="pt-6">
+          <CardContent className="p-4 sm:p-6">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-teal-50 text-teal-700 rounded-lg">
+              <div className="p-2.5 sm:p-3 bg-teal-50 text-teal-700 rounded-lg shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase">Monthly Maintenance</p>
-                <p className="text-2xl font-bold text-gray-900">₹1,000 <span className="text-xs font-normal text-gray-500">/ month</span></p>
+                <p className="text-[11px] sm:text-xs font-semibold text-gray-500 uppercase">Monthly Maintenance</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">₹1,000 <span className="text-xs font-normal text-gray-500">/ mo</span></p>
               </div>
             </div>
           </CardContent>
         </Card>
 
         <Card className="bg-white border-slate-200 shadow-sm">
-          <CardContent className="pt-6">
+          <CardContent className="p-4 sm:p-6">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-blue-50 text-blue-700 rounded-lg">
+              <div className="p-2.5 sm:p-3 bg-blue-50 text-blue-700 rounded-lg shrink-0">
                 <Calendar className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase">Monthly Due Date</p>
-                <p className="text-2xl font-bold text-gray-900">18th <span className="text-xs font-normal text-gray-500">of every month</span></p>
+                <p className="text-[11px] sm:text-xs font-semibold text-gray-500 uppercase">Monthly Due Date</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">18th <span className="text-xs font-normal text-gray-500">of month</span></p>
               </div>
             </div>
           </CardContent>
         </Card>
 
         <Card className="bg-white border-slate-200 shadow-sm">
-          <CardContent className="pt-6">
+          <CardContent className="p-4 sm:p-6">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-amber-50 text-amber-700 rounded-lg">
+              <div className="p-2.5 sm:p-3 bg-amber-50 text-amber-700 rounded-lg shrink-0">
                 <Clock className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase">Late Fee Rule</p>
-                <p className="text-2xl font-bold text-gray-900">₹100 <span className="text-xs font-normal text-gray-500">after 18th</span></p>
+                <p className="text-[11px] sm:text-xs font-semibold text-gray-500 uppercase">Late Fee Rule</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">₹100 <span className="text-xs font-normal text-gray-500">after 18th</span></p>
               </div>
             </div>
           </CardContent>
@@ -462,26 +534,28 @@ export default function MaintenancePage() {
             ? 'border-green-200 bg-green-50/40'
             : 'border-teal-200 bg-teal-50/30'
         }`}>
-          <CardHeader>
-            <div className="flex items-center justify-between">
+          <CardHeader className="p-4 sm:p-6 pb-2 sm:pb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
-                <CardTitle className="text-xl font-bold text-gray-900">
+                <CardTitle className="text-lg sm:text-xl font-bold text-gray-900">
                   Current Bill — {getMonthName(currentMaintenance.month)} {currentMaintenance.year}
                 </CardTitle>
-                <CardDescription>
+                <CardDescription className="text-xs sm:text-sm">
                   Flat {currentMaintenance.flat_no} • Atharva Society
                 </CardDescription>
               </div>
-              <StatusBadge variant={paymentStatusVariant[currentMaintenance.status]} dot>
-                {currentMaintenance.status === 'paid' ? 'Paid' : currentMaintenance.status === 'overdue' ? 'Overdue' : 'Pending'}
-              </StatusBadge>
+              <div className="self-start sm:self-auto">
+                <StatusBadge variant={paymentStatusVariant[currentMaintenance.status]} dot>
+                  {currentMaintenance.status === 'paid' ? 'Paid' : currentMaintenance.status === 'overdue' ? 'Overdue' : 'Pending'}
+                </StatusBadge>
+              </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pb-4 border-b border-gray-200/80">
+          <CardContent className="p-4 sm:p-6 pt-0 space-y-4 sm:space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pb-4 border-b border-gray-200/80">
               <div>
                 <p className="text-xs text-gray-500 font-medium">Total Amount</p>
-                <p className={`text-3xl font-bold tracking-tight ${
+                <p className={`text-2xl sm:text-3xl font-bold tracking-tight mt-0.5 ${
                   currentMaintenance.status === 'paid' ? 'text-green-600' :
                   currentMaintenance.status === 'overdue' ? 'text-red-600' : 'text-teal-700'
                 }`}>
@@ -496,22 +570,22 @@ export default function MaintenancePage() {
 
               <div>
                 <p className="text-xs text-gray-500 font-medium">Due Date</p>
-                <p className={`text-lg font-semibold ${currentMaintenance.status === 'overdue' ? 'text-red-600' : 'text-gray-900'}`}>
+                <p className={`text-base sm:text-lg font-semibold mt-0.5 ${currentMaintenance.status === 'overdue' ? 'text-red-600' : 'text-gray-900'}`}>
                   {formatDate(currentMaintenance.due_date)}
                 </p>
-                <p className="text-xs text-gray-500">Late fee applies after 18th</p>
+                <p className="text-[11px] text-gray-500">Late fee applies after 18th</p>
               </div>
 
               <div>
                 <p className="text-xs text-gray-500 font-medium">Payment Status</p>
                 {currentMaintenance.status === 'paid' ? (
-                  <div className="text-sm font-semibold text-green-700 flex items-center gap-1.5 mt-1">
-                    <CheckCircle2 className="w-4 h-4 text-green-600" />
+                  <div className="text-xs sm:text-sm font-semibold text-green-700 flex items-center gap-1.5 mt-1">
+                    <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
                     Paid on {formatDate(currentMaintenance.paid_date)}
                   </div>
                 ) : (
-                  <div className="text-sm font-semibold text-amber-700 flex items-center gap-1.5 mt-1">
-                    <AlertCircle className="w-4 h-4 text-amber-600" />
+                  <div className="text-xs sm:text-sm font-semibold text-amber-700 flex items-center gap-1.5 mt-1">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                     {currentMaintenance.status === 'overdue' ? 'Overdue - Please pay immediately' : 'Pending Payment'}
                   </div>
                 )}
@@ -519,30 +593,30 @@ export default function MaintenancePage() {
             </div>
 
             {/* Actions for Current Month */}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
               <Button
                 variant="outline"
                 onClick={() => setSelectedMaintenanceForDetails(currentMaintenance)}
-                className="bg-white hover:bg-gray-50 text-gray-800"
+                className="w-full sm:w-auto bg-white hover:bg-gray-50 text-gray-800 text-xs sm:text-sm h-9"
               >
-                <Eye className="w-4 h-4 mr-2 text-teal-600" />
-                View Maintenance Details
+                <Eye className="w-4 h-4 mr-1.5 text-teal-600" />
+                View Details
               </Button>
 
               <Button
                 variant="outline"
                 onClick={() => handleDownloadPDF(currentMaintenance)}
-                className="bg-white hover:bg-gray-50 text-gray-800"
+                className="w-full sm:w-auto bg-white hover:bg-gray-50 text-gray-800 text-xs sm:text-sm h-9"
               >
-                <Download className="w-4 h-4 mr-2 text-blue-600" />
-                Download Maintenance PDF
+                <Download className="w-4 h-4 mr-1.5 text-blue-600" />
+                Download PDF
               </Button>
 
               {currentMaintenance.status !== 'paid' && (
                 <Button
                   onClick={() => handlePayNow(currentMaintenance)}
                   disabled={paying}
-                  className="bg-gradient-to-r from-teal-600 to-teal-700 hover:from-teal-700 hover:to-teal-800 text-white shadow-sm ml-auto"
+                  className="w-full sm:w-auto bg-gradient-to-r from-teal-600 to-teal-700 hover:from-teal-700 hover:to-teal-800 text-white shadow-sm sm:ml-auto text-xs sm:text-sm h-9"
                 >
                   {paying ? (
                     <>
@@ -576,7 +650,79 @@ export default function MaintenancePage() {
           {maintenanceHistory.length === 0 ? (
             <p className="text-gray-500 text-center py-8">No maintenance records found</p>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Card View */}
+              <div className="block md:hidden space-y-3">
+                {maintenanceHistory.map((maintenance) => (
+                  <div
+                    key={maintenance._id}
+                    className="p-3.5 rounded-lg border border-gray-200 bg-white shadow-xs space-y-3 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-gray-900 text-sm">
+                          {getMonthName(maintenance.month)} {maintenance.year}
+                        </p>
+                        <p className="text-[11px] text-gray-500 mt-0.5">Due: {formatDate(maintenance.due_date)}</p>
+                      </div>
+                      <StatusBadge variant={paymentStatusVariant[maintenance.status]} dot>
+                        {maintenance.status === 'paid' ? 'Paid' : maintenance.status === 'overdue' ? 'Overdue' : 'Pending'}
+                      </StatusBadge>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-gray-100 text-[11px]">
+                      <div>
+                        <span className="text-gray-400 block">Base Fee</span>
+                        <span className="font-medium text-gray-700">{formatAmount(maintenance.amount || 1000)}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block">Late Fee</span>
+                        <span className={maintenance.late_fee > 0 ? 'font-semibold text-red-600' : 'text-gray-500'}>
+                          {maintenance.late_fee > 0 ? `+${formatAmount(maintenance.late_fee)}` : '₹0'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block">Total</span>
+                        <span className="font-bold text-gray-900">{formatAmount(maintenance.total_amount)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSelectedMaintenanceForDetails(maintenance)}
+                        className="flex-1 text-gray-700 hover:text-teal-700 hover:bg-teal-50 text-xs h-8"
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1 text-teal-600" />
+                        Details
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleDownloadPDF(maintenance)}
+                        className="flex-1 text-blue-600 hover:text-blue-700 hover:bg-blue-50 text-xs h-8"
+                      >
+                        <Download className="w-3.5 h-3.5 mr-1" />
+                        PDF
+                      </Button>
+                      {maintenance.status !== 'paid' && (
+                        <Button
+                          size="sm"
+                          onClick={() => handlePayNow(maintenance)}
+                          disabled={paying}
+                          className="flex-1 bg-teal-600 hover:bg-teal-700 text-white text-xs h-8"
+                        >
+                          Pay
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -658,7 +804,8 @@ export default function MaintenancePage() {
                   ))}
                 </TableBody>
               </Table>
-            </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -674,7 +821,46 @@ export default function MaintenancePage() {
             <CardDescription>Verified online transaction records processed through Razorpay</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="block md:hidden space-y-3">
+              {paymentHistory.map((payment) => (
+                <div
+                  key={payment._id}
+                  className="p-3.5 rounded-lg border border-gray-200 bg-white shadow-xs space-y-2.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-gray-900 text-sm">
+                        {getMonthName(payment.month)} {payment.year}
+                      </p>
+                      <p className="text-[11px] text-gray-500">{formatDate(payment.payment_date)}</p>
+                    </div>
+                    <span className="text-base font-bold text-green-600">
+                      {formatAmount(payment.amount)}
+                    </span>
+                  </div>
+
+                  <div className="pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="min-w-0 flex-1">
+                      <span className="text-gray-400 block text-[10px]">Reference</span>
+                      <span className="font-mono text-gray-700 truncate block">{payment.transaction_id}</span>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDownloadReceipt(payment)}
+                      className="text-teal-700 hover:text-teal-800 hover:bg-teal-50 text-xs h-8 shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5 mr-1 text-teal-600" />
+                      Receipt
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -743,13 +929,13 @@ export default function MaintenancePage() {
         open={Boolean(selectedMaintenanceForDetails)}
         onOpenChange={(open) => !open && setSelectedMaintenanceForDetails(null)}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-lg p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle className="text-xl flex items-center gap-2">
-              <FileText className="w-5 h-5 text-teal-600" />
+            <DialogTitle className="text-lg sm:text-xl flex items-center gap-2">
+              <FileText className="w-5 h-5 text-teal-600 shrink-0" />
               Maintenance Details
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs sm:text-sm">
               Atharva Society • Flat {selectedMaintenanceForDetails?.flat_no || user?.flat_no}
             </DialogDescription>
           </DialogHeader>
@@ -832,25 +1018,25 @@ export default function MaintenancePage() {
             </div>
           )}
 
-          <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:justify-between">
+          <DialogFooter className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-between pt-2">
             <Button
               variant="outline"
               onClick={() => selectedMaintenanceForDetails && handleDownloadPDF(selectedMaintenanceForDetails)}
-              className="text-teal-700 border-teal-200 hover:bg-teal-50"
+              className="w-full sm:w-auto text-teal-700 border-teal-200 hover:bg-teal-50"
             >
               <Download className="w-4 h-4 mr-1.5" />
-              Download Maintenance PDF
+              Download PDF
             </Button>
 
-            <div className="flex gap-2 justify-end">
-              <Button variant="ghost" onClick={() => setSelectedMaintenanceForDetails(null)}>
+            <div className="flex flex-col sm:flex-row gap-2 justify-end w-full sm:w-auto">
+              <Button variant="ghost" className="w-full sm:w-auto" onClick={() => setSelectedMaintenanceForDetails(null)}>
                 Close
               </Button>
               {selectedMaintenanceForDetails && selectedMaintenanceForDetails.status !== 'paid' && (
                 <Button
                   onClick={() => handlePayNow(selectedMaintenanceForDetails)}
                   disabled={paying}
-                  className="bg-teal-600 hover:bg-teal-700 text-white"
+                  className="w-full sm:w-auto bg-teal-600 hover:bg-teal-700 text-white"
                 >
                   <CreditCard className="w-4 h-4 mr-1.5" />
                   Pay Now
@@ -863,24 +1049,24 @@ export default function MaintenancePage() {
 
       {/* Success Dialog */}
       <Dialog open={showSuccess} onOpenChange={setShowSuccess}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle className="text-center text-2xl">
+            <DialogTitle className="text-center text-xl sm:text-2xl">
               🎉 Payment Successful!
             </DialogTitle>
-            <DialogDescription className="text-center">
+            <DialogDescription className="text-center text-xs sm:text-sm">
               Your maintenance payment has been received
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center">
-              <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="space-y-4 py-2 sm:py-4">
+            <div className="mx-auto w-14 h-14 sm:w-16 sm:h-16 bg-green-100 rounded-full flex items-center justify-center">
+              <svg className="w-7 h-7 sm:w-8 sm:h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
             </div>
 
             {lastPayment && (
-              <div className="bg-gray-50 rounded-lg p-4 space-y-2">
+              <div className="bg-gray-50 rounded-lg p-3 sm:p-4 space-y-2 text-xs sm:text-sm">
                 <div className="flex justify-between">
                   <span className="text-gray-500">Amount</span>
                   <span className="font-semibold text-green-600">
@@ -895,26 +1081,26 @@ export default function MaintenancePage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">Transaction ID</span>
-                  <span className="font-mono text-sm">{lastPayment.transaction_id}</span>
+                  <span className="font-mono text-xs">{lastPayment.transaction_id}</span>
                 </div>
               </div>
             )}
 
-            <p className="text-center text-sm text-gray-500">
+            <p className="text-center text-xs sm:text-sm text-gray-500">
               A confirmation email has been sent to {user?.email}
             </p>
 
-            <div className="flex gap-3">
+            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
               <Button
                 variant="outline"
-                className="flex-1"
+                className="w-full sm:flex-1"
                 onClick={handleDownloadCurrentReceipt}
               >
                 <Download className="w-4 h-4 mr-2" />
                 Download Receipt
               </Button>
               <Button
-                className="flex-1 bg-teal-600 hover:bg-teal-700"
+                className="w-full sm:flex-1 bg-teal-600 hover:bg-teal-700"
                 onClick={() => setShowSuccess(false)}
               >
                 Done

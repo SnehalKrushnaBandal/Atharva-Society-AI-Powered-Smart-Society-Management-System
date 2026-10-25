@@ -12,8 +12,8 @@ router.post('/trigger', emergencyController.triggerEmergency);
 // GET /api/emergency/active - Get active emergencies
 router.get('/active', emergencyController.getActiveEmergencies);
 
-// PUT /api/emergency/:id/resolve - Mark emergency resolved (Manager, Admin)
-router.put('/:id/resolve', authorize('manager', 'admin'), emergencyController.resolveEmergency);
+// PUT /api/emergency/:id/resolve - Mark emergency resolved (Manager, Admin, Watchman)
+router.put('/:id/resolve', authorize('manager', 'admin', 'watchman'), emergencyController.resolveEmergency);
 
 // GET /api/emergency/history - Get emergency history (Manager, Admin)
 router.get('/history', authorize('manager', 'admin'), emergencyController.getEmergencyHistory);

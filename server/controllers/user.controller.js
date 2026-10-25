@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const crypto = require('crypto');
+const { isValidFlatNo } = require('../utils/validators');
 
 /**
  * @desc    Get all users
@@ -8,12 +9,13 @@ const crypto = require('crypto');
  */
 exports.getAllUsers = async (req, res, next) => {
   try {
-    const { role, is_active, page = 1, limit = 50 } = req.query;
+    const { role, is_active, approval_status, page = 1, limit = 50 } = req.query;
 
     // Build query
     const query = {};
     if (role) query.role = role;
     if (is_active !== undefined) query.is_active = is_active === 'true';
+    if (approval_status) query.approval_status = approval_status;
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
@@ -278,3 +280,138 @@ exports.deleteUser = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * @desc    Get pending registrations
+ * @route   GET /api/users/pending-registrations
+ * @access  Private (Manager, Admin)
+ */
+exports.getPendingRegistrations = async (req, res, next) => {
+  try {
+    const pendingUsers = await User.find({ approval_status: 'pending' })
+      .select('-password_hash -otp -otp_expires')
+      .sort({ created_at: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: pendingUsers.length,
+      data: pendingUsers
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Approve user registration
+ * @route   PUT /api/users/:id/approve
+ * @access  Private (Manager, Admin)
+ */
+exports.approveRegistration = async (req, res, next) => {
+  try {
+    const userId = req.params.id;
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User registration not found.'
+      });
+    }
+
+    if (user.approval_status === 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'This user account is already approved.'
+      });
+    }
+
+    // If resident, check flat number and occupancy
+    if (user.role !== 'watchman') {
+      if (!user.flat_no || !isValidFlatNo(user.flat_no)) {
+        return res.status(400).json({
+          success: false,
+          message: 'User has an invalid or missing flat number.'
+        });
+      }
+
+      const existingFlatResident = await User.findOne({
+        _id: { $ne: user._id },
+        flat_no: user.flat_no,
+        resident_type: user.resident_type,
+        approval_status: 'approved',
+        is_active: true
+      });
+
+      if (existingFlatResident) {
+        return res.status(400).json({
+          success: false,
+          message: `Flat ${user.flat_no} already has an active approved ${user.resident_type || 'resident'} (${existingFlatResident.name}).`
+        });
+      }
+    }
+
+    user.approval_status = 'approved';
+    user.is_active = true;
+    user.approved_by = req.user._id;
+    user.approved_at = new Date();
+    user.rejection_reason = null;
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: `Registration for ${user.name} approved successfully.`,
+      data: user.toJSON()
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Reject user registration
+ * @route   PUT /api/users/:id/reject
+ * @access  Private (Manager, Admin)
+ */
+exports.rejectRegistration = async (req, res, next) => {
+  try {
+    const userId = req.params.id;
+    const { reason } = req.body;
+
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User registration not found.'
+      });
+    }
+
+    if (user.approval_status === 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot reject an already approved active user. Use deactivate instead.'
+      });
+    }
+
+    user.approval_status = 'rejected';
+    user.is_active = false;
+    user.approved_by = req.user._id;
+    user.approved_at = new Date();
+    user.rejection_reason = (reason && typeof reason === 'string' && reason.trim())
+      ? reason.trim()
+      : 'Registration rejected by society manager.';
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: `Registration for ${user.name} has been rejected.`,
+      data: user.toJSON()
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+

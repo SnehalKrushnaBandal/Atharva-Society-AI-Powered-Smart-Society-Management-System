@@ -52,7 +52,7 @@ export default function WatchmanEmergencyPage() {
       await triggerEmergency('Triggered by watchman');
       toast({
         title: 'Emergency Triggered!',
-        description: 'All residents have been notified',
+        description: 'Management and security staff have been notified.',
       });
       setConfirmTrigger(false);
     } catch (error: any) {

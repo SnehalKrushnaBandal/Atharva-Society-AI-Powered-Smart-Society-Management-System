@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
+import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -73,8 +74,21 @@ export default function Navbar() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
 
   const isAdmin = user && ['manager', 'admin'].includes(user.role);
+
+  // Fetch pending registrations count for managers/admins
+  useEffect(() => {
+    if (!isAdmin) return;
+    api.get('/users/pending-registrations')
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data?.data)) {
+          setPendingApprovalsCount(res.data.data.length);
+        }
+      })
+      .catch(() => {});
+  }, [isAdmin]);
 
   // Get user initials for avatar
   const getInitials = (name: string) => {
@@ -190,7 +204,10 @@ export default function Navbar() {
             )}
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="text-slate-700">
+                <Button variant="ghost" size="icon" className="text-slate-700 relative">
+                  {pendingApprovalsCount > 0 && (
+                    <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-amber-500 border-2 border-white rounded-full" />
+                  )}
                   <Menu className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
@@ -259,17 +276,24 @@ export default function Navbar() {
                       {adminItems.map((item) => (
                         <Link
                           key={item.href}
-                          href={item.href}
+                          href={item.href === '/admin/users' && pendingApprovalsCount > 0 ? '/admin/users?tab=pending' : item.href}
                           onClick={handleNavClick}
                           className={cn(
-                            'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all',
+                            'flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-all',
                             pathname === item.href
                               ? 'bg-teal-50 text-teal-800 font-bold'
                               : 'text-slate-600 hover:bg-slate-50'
                           )}
                         >
-                          {item.icon}
-                          <span>{item.label}</span>
+                          <div className="flex items-center gap-3">
+                            {item.icon}
+                            <span>{item.label}</span>
+                          </div>
+                          {item.href === '/admin/users' && pendingApprovalsCount > 0 && (
+                            <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-[10px] px-1.5 py-0 font-bold rounded-full">
+                              {pendingApprovalsCount}
+                            </Badge>
+                          )}
                         </Link>
                       ))}
                     </nav>

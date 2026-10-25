@@ -90,25 +90,25 @@ export default function PublicHomePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 font-sans selection:bg-teal-100 selection:text-teal-900">
+    <div className="min-h-screen bg-white text-slate-900 font-sans selection:bg-teal-100 selection:text-teal-900 overflow-x-hidden w-full">
 
       {/* ═══════════════════════════════════════════════════
           1. NAVBAR
           ═══════════════════════════════════════════════════ */}
-      <header className="sticky top-0 z-50 bg-white border-b border-slate-200 shadow-sm">
+      <header className="sticky top-0 z-50 bg-white border-b border-slate-200 shadow-sm w-full">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-[68px]">
 
             {/* Brand */}
-            <Link href="/" className="flex items-center gap-3 group shrink-0">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-700 to-teal-900 flex items-center justify-center shadow-md border border-teal-600/30 group-hover:scale-105 transition-transform">
+            <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group shrink-0 max-w-[200px] sm:max-w-none">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-700 to-teal-900 flex items-center justify-center shadow-md border border-teal-600/30 group-hover:scale-105 transition-transform shrink-0">
                 <Building2 className="w-5 h-5 text-white" />
               </div>
-              <div className="hidden xs:block">
-                <span className="font-extrabold text-lg text-slate-900 tracking-tight block leading-tight">
+              <div className="min-w-0">
+                <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight block leading-tight truncate">
                   {SOCIETY_NAME}
                 </span>
-                <span className="text-[11px] font-semibold text-teal-700 tracking-wide uppercase leading-none">
+                <span className="text-[10px] sm:text-[11px] font-semibold text-teal-700 tracking-wide uppercase leading-none block truncate">
                   {SOCIETY_TAGLINE}
                 </span>
               </div>
@@ -128,7 +128,7 @@ export default function PublicHomePage() {
             </nav>
 
             {/* Right side */}
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
               {isAuthenticated ? (
                 <Button asChild size="sm" className="bg-teal-700 hover:bg-teal-800 text-white font-semibold shadow-sm">
                   <Link href="/maintenance" className="flex items-center gap-1.5">
@@ -137,10 +137,11 @@ export default function PublicHomePage() {
                   </Link>
                 </Button>
               ) : (
-                <Button asChild size="sm" className="bg-teal-700 hover:bg-teal-800 text-white font-semibold shadow-sm px-4">
+                <Button asChild size="sm" className="bg-teal-700 hover:bg-teal-800 text-white font-semibold shadow-sm px-3 sm:px-4 text-xs sm:text-sm">
                   <Link href="/login" className="flex items-center gap-1.5">
-                    <LogIn className="w-4 h-4" />
-                    <span>Login / Register</span>
+                    <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <span className="hidden sm:inline">Login / Register</span>
+                    <span className="sm:hidden">Login</span>
                   </Link>
                 </Button>
               )}
@@ -192,7 +193,7 @@ export default function PublicHomePage() {
       {/* ═══════════════════════════════════════════════════
           2. HERO — Full-width building image, left text overlay
           ═══════════════════════════════════════════════════ */}
-      <section id="hero" className="relative min-h-[520px] lg:min-h-[600px] overflow-hidden">
+      <section id="hero" className="relative min-h-[460px] sm:min-h-[520px] lg:min-h-[600px] overflow-hidden w-full">
         {/* Background Image — ONE strong residential building */}
         <div className="absolute inset-0">
           <Image
@@ -202,52 +203,53 @@ export default function PublicHomePage() {
             priority
             className="object-cover object-center"
           />
-          {/* Dark gradient from left for text readability */}
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-900/60 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent" />
+          {/* Dark overlay for mobile readability + gradient for desktop */}
+          <div className="absolute inset-0 bg-slate-950/75 sm:bg-slate-950/50" />
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-900/80 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center min-h-[520px] lg:min-h-[600px]">
-          <div className="max-w-xl py-16 sm:py-20 lg:py-24 space-y-6">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center min-h-[460px] sm:min-h-[520px] lg:min-h-[600px] w-full">
+          <div className="max-w-xl py-12 sm:py-20 lg:py-24 space-y-5 sm:space-y-6 w-full">
             {/* Pill badges */}
-            <div className="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-semibold text-teal-300 uppercase tracking-wider">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-semibold text-teal-300 uppercase tracking-wider">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
                 <CheckCircle2 className="w-3 h-3" /> Smart Living
               </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
                 <CheckCircle2 className="w-3 h-3" /> Safe Community
               </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
                 <CheckCircle2 className="w-3 h-3" /> Better Tomorrow
               </span>
             </div>
 
             <div>
-              <p className="text-teal-400 text-sm font-semibold uppercase tracking-widest mb-2">
+              <p className="text-teal-400 text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1.5 sm:mb-2">
                 Welcome to
               </p>
-              <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-black text-white tracking-tight leading-[1.1]">
+              <h1 className="text-3xl sm:text-5xl lg:text-[56px] font-black text-white tracking-tight leading-[1.15] break-words">
                 {SOCIETY_NAME}
               </h1>
-              <p className="text-2xl sm:text-3xl font-bold text-white/90 mt-2">
+              <p className="text-xl sm:text-3xl font-bold text-white/90 mt-1.5 sm:mt-2">
                 Your Society, Simplified.
               </p>
             </div>
 
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-lg">
+            <p className="text-xs sm:text-base text-slate-300 leading-relaxed max-w-lg">
               Manage your society activities, stay updated with notices,
               raise complaints, pay maintenance dues, and connect with your
               community — all in one place.
             </p>
 
             {/* CTA Buttons */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2 w-full sm:w-auto">
               <Button
                 asChild
                 size="lg"
-                className="bg-teal-600 hover:bg-teal-500 text-white font-bold px-7 shadow-lg shadow-teal-900/40"
+                className="w-full sm:w-auto justify-center bg-teal-600 hover:bg-teal-500 text-white font-bold px-6 sm:px-7 shadow-lg shadow-teal-900/40 min-h-[44px]"
               >
-                <Link href="/login" className="flex items-center gap-2">
+                <Link href="/login" className="flex items-center justify-center gap-2">
                   <LogIn className="w-4 h-4" />
                   <span>Login</span>
                   <ArrowRight className="w-4 h-4" />
@@ -256,10 +258,9 @@ export default function PublicHomePage() {
               <Button
                 asChild
                 size="lg"
-                variant="outline"
-                className="border-white/40 bg-white/10 backdrop-blur-sm hover:bg-white/20 text-white font-bold px-6"
+                className="w-full sm:w-auto justify-center border border-white/40 bg-white/15 backdrop-blur-sm hover:bg-white/25 text-white font-bold px-6 min-h-[44px]"
               >
-                <Link href="/register" className="flex items-center gap-2">
+                <Link href="/register" className="flex items-center justify-center gap-2">
                   <UserPlus className="w-4 h-4" />
                   <span>Register</span>
                   <ArrowRight className="w-4 h-4" />
@@ -273,43 +274,43 @@ export default function PublicHomePage() {
       {/* ═══════════════════════════════════════════════════
           3. FEATURE BADGES STRIP — below hero
           ═══════════════════════════════════════════════════ */}
-      <section className="bg-slate-50 border-b border-slate-200">
+      <section className="bg-slate-50 border-b border-slate-200 w-full">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4 md:gap-6">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <div>
-                <p className="text-sm font-bold text-slate-900">Safe Environment</p>
-                <p className="text-[11px] text-slate-500">24/7 gate security & SOS</p>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900 truncate">Safe Environment</p>
+                <p className="text-[11px] text-slate-500 truncate">24/7 gate security & SOS</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
                 <Building2 className="w-5 h-5" />
               </div>
-              <div>
-                <p className="text-sm font-bold text-slate-900">Modern Amenities</p>
-                <p className="text-[11px] text-slate-500">Well-maintained infrastructure</p>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900 truncate">Modern Amenities</p>
+                <p className="text-[11px] text-slate-500 truncate">Well-maintained infrastructure</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
                 <Users className="w-5 h-5" />
               </div>
-              <div>
-                <p className="text-sm font-bold text-slate-900">Active Community</p>
-                <p className="text-[11px] text-slate-500">Events, festivals & meetups</p>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900 truncate">Active Community</p>
+                <p className="text-[11px] text-slate-500 truncate">Events, festivals & meetups</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
                 <TreePine className="w-5 h-5" />
               </div>
-              <div>
-                <p className="text-sm font-bold text-slate-900">Green Surroundings</p>
-                <p className="text-[11px] text-slate-500">Clean & maintained campus</p>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900 truncate">Green Surroundings</p>
+                <p className="text-[11px] text-slate-500 truncate">Clean & maintained campus</p>
               </div>
             </div>
           </div>
@@ -351,9 +352,9 @@ export default function PublicHomePage() {
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-                  <div className="absolute bottom-3 left-3 flex items-center gap-1.5 text-white text-xs font-semibold">
-                    <Home className="w-3.5 h-3.5" />
-                    <span>Our Beautiful Campus</span>
+                  <div className="absolute bottom-3 left-3 right-3 flex items-center gap-1.5 text-white text-xs font-semibold">
+                    <Home className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Our Beautiful Campus</span>
                   </div>
                 </div>
                 {/* Top-right image */}
@@ -365,9 +366,9 @@ export default function PublicHomePage() {
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-                  <div className="absolute bottom-2 left-2.5 flex items-center gap-1 text-white text-[10px] font-semibold">
-                    <Waves className="w-3 h-3" />
-                    <span>Community Living</span>
+                  <div className="absolute bottom-2 left-2 right-2 flex items-center gap-1 text-white text-[10px] font-semibold">
+                    <Waves className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Community Living</span>
                   </div>
                 </div>
                 {/* Top-right-right */}
@@ -379,9 +380,9 @@ export default function PublicHomePage() {
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-                  <div className="absolute bottom-2 left-2.5 flex items-center gap-1 text-white text-[10px] font-semibold">
-                    <Building2 className="w-3 h-3" />
-                    <span>Modern Homes</span>
+                  <div className="absolute bottom-2 left-2 right-2 flex items-center gap-1 text-white text-[10px] font-semibold">
+                    <Building2 className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Modern Homes</span>
                   </div>
                 </div>
                 {/* Bottom-right */}
@@ -393,9 +394,9 @@ export default function PublicHomePage() {
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-                  <div className="absolute bottom-2 left-2.5 flex items-center gap-1 text-white text-[10px] font-semibold">
-                    <Leaf className="w-3 h-3" />
-                    <span>Green Spaces</span>
+                  <div className="absolute bottom-2 left-2 right-2 flex items-center gap-1 text-white text-[10px] font-semibold">
+                    <Leaf className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Green Spaces</span>
                   </div>
                 </div>
                 {/* Bottom-right-right */}
@@ -407,9 +408,9 @@ export default function PublicHomePage() {
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-                  <div className="absolute bottom-2 left-2.5 flex items-center gap-1 text-white text-[10px] font-semibold">
-                    <TreePine className="w-3 h-3" />
-                    <span>Landscaped Gardens</span>
+                  <div className="absolute bottom-2 left-2 right-2 flex items-center gap-1 text-white text-[10px] font-semibold">
+                    <TreePine className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Landscaped Gardens</span>
                   </div>
                 </div>
               </div>
@@ -593,27 +594,30 @@ export default function PublicHomePage() {
       {/* ═══════════════════════════════════════════════════
           6. CALL TO ACTION BANNER
           ═══════════════════════════════════════════════════ */}
-      <section className="relative py-16 bg-gradient-to-r from-teal-800 via-teal-900 to-slate-900 text-white overflow-hidden">
+      <section className="relative py-12 sm:py-16 bg-gradient-to-r from-teal-800 via-teal-900 to-slate-900 text-white overflow-hidden w-full">
         <div className="absolute inset-0 opacity-10">
           <Image src={HERO_IMG} alt="" fill className="object-cover" />
         </div>
-        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-5">
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4 sm:space-y-5">
+          <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight px-2">
             Are You a Resident of {SOCIETY_NAME}?
           </h2>
-          <p className="text-teal-100 text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
+          <p className="text-teal-100 text-xs sm:text-base max-w-xl mx-auto leading-relaxed px-2">
             Access your resident dashboard to pay monthly maintenance, view circulars,
             raise complaints, or connect with emergency services.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
-            <Button asChild size="lg" className="bg-white text-teal-900 hover:bg-teal-50 font-bold px-7 shadow-lg">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 pt-2 max-w-sm sm:max-w-none mx-auto w-full px-2">
+            <Button
+              asChild
+              size="lg"
+              className="w-full sm:w-auto justify-center bg-white text-teal-900 hover:bg-teal-50 active:bg-slate-100 font-bold px-6 sm:px-7 shadow-lg min-h-[44px] text-sm sm:text-base focus-visible:ring-2 focus-visible:ring-white"
+            >
               <Link href="/login">Sign In to Resident Portal</Link>
             </Button>
             <Button
               asChild
               size="lg"
-              variant="outline"
-              className="border-white/40 hover:bg-white/10 text-white font-bold px-6"
+              className="w-full sm:w-auto justify-center bg-teal-700 hover:bg-teal-600 active:bg-teal-800 text-white font-bold px-6 border border-teal-500/60 shadow-md min-h-[44px] text-sm sm:text-base focus-visible:ring-2 focus-visible:ring-teal-300"
             >
               <Link href="/register">Register New Flat</Link>
             </Button>
@@ -624,17 +628,17 @@ export default function PublicHomePage() {
       {/* ═══════════════════════════════════════════════════
           7. CLEAN PROFESSIONAL FOOTER
           ═══════════════════════════════════════════════════ */}
-      <footer id="footer" className="bg-slate-950 text-slate-400 text-xs pt-14 pb-8 border-t border-slate-800">
+      <footer id="footer" className="bg-slate-950 text-slate-400 text-xs pt-10 sm:pt-14 pb-8 border-t border-slate-800 w-full">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-10 border-b border-slate-800/80">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-10 pb-8 sm:pb-10 border-b border-slate-800/80">
 
             {/* Brand */}
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-teal-700 flex items-center justify-center text-white">
+                <div className="w-8 h-8 rounded-lg bg-teal-700 flex items-center justify-center text-white shrink-0">
                   <Building2 className="w-4 h-4" />
                 </div>
-                <span className="text-white font-bold text-base">{SOCIETY_NAME}</span>
+                <span className="text-white font-bold text-base truncate">{SOCIETY_NAME}</span>
               </div>
               <p className="text-teal-400 text-[11px] font-semibold uppercase tracking-wider">
                 {SOCIETY_TAGLINE}
@@ -677,14 +681,14 @@ export default function PublicHomePage() {
                 <li>National Helpline: <span className="text-white font-semibold">112</span></li>
               </ul>
               <div className="pt-2 flex items-center gap-1.5 text-[11px]">
-                <MapPin className="w-3.5 h-3.5 text-teal-400" />
-                <span>{SOCIETY_NAME}, Pune, Maharashtra</span>
+                <MapPin className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                <span>{SOCIETY_NAME}, Mumbai, Maharashtra</span>
               </div>
             </div>
           </div>
 
           {/* Copyright */}
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-500 text-[11px]">
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-slate-500 text-[11px] text-center sm:text-left">
             <p>&copy; {new Date().getFullYear()} {SOCIETY_NAME}. All rights reserved.</p>
             <p>{SOCIETY_NAME} &mdash; {SOCIETY_TAGLINE}</p>
           </div>

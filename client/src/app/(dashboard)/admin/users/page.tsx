@@ -53,6 +53,8 @@ import {
   Eye,
   Copy,
   Key,
+  Clock,
+  Check,
 } from 'lucide-react';
 
 interface UserData {
@@ -63,9 +65,14 @@ interface UserData {
   flat_no: string;
   role: 'manager' | 'admin' | 'resident' | 'watchman';
   resident_type?: 'owner' | 'tenant' | null;
+  approval_status?: 'pending' | 'approved' | 'rejected';
+  rejection_reason?: string;
   is_active: boolean;
   is_verified: boolean;
-  created_at: string;
+  is_email_verified?: boolean;
+  is_phone_verified?: boolean;
+  created_at?: string;
+  createdAt?: string;
 }
 
 interface Pagination {
@@ -79,7 +86,14 @@ export default function AdminUsersPage() {
   const { user } = useAuth();
   const { toast } = useToast();
 
+  const [activeTab, setActiveTab] = useState<'members' | 'pending'>('members');
   const [users, setUsers] = useState<UserData[]>([]);
+  const [pendingUsers, setPendingUsers] = useState<UserData[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [approveLoadingId, setApproveLoadingId] = useState<string | null>(null);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [userToReject, setUserToReject] = useState<UserData | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -108,6 +122,18 @@ export default function AdminUsersPage() {
 
   const isManager = user?.role === 'manager';
 
+  const fetchPendingUsers = useCallback(async () => {
+    try {
+      setPendingLoading(true);
+      const res = await api.get('/users/pending-registrations');
+      setPendingUsers(res.data.data || []);
+    } catch {
+      // Soft fail
+    } finally {
+      setPendingLoading(false);
+    }
+  }, []);
+
   const fetchUsers = useCallback(async () => {
     try {
       setLoading(true);
@@ -131,7 +157,14 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     fetchUsers();
-  }, [fetchUsers]);
+    fetchPendingUsers();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tab') === 'pending') {
+        setActiveTab('pending');
+      }
+    }
+  }, [fetchUsers, fetchPendingUsers]);
 
   const getRoleInfo = (role: string, residentType?: 'owner' | 'tenant' | null) => {
     switch (role) {
@@ -251,6 +284,52 @@ export default function AdminUsersPage() {
     }
   };
 
+  const handleApproveRegistration = async (targetUser: UserData) => {
+    try {
+      setApproveLoadingId(targetUser._id);
+      const res = await api.put(`/users/${targetUser._id}/approve`);
+      toast({
+        title: 'Registration Approved',
+        description: res.data.message || `Account for ${targetUser.name} has been approved.`,
+      });
+      fetchPendingUsers();
+      fetchUsers();
+    } catch (err: any) {
+      toast({
+        title: 'Approval Failed',
+        description: err.response?.data?.message || 'Failed to approve registration.',
+        variant: 'destructive',
+      });
+    } finally {
+      setApproveLoadingId(null);
+    }
+  };
+
+  const handleConfirmReject = async () => {
+    if (!userToReject) return;
+    try {
+      setActionLoading(true);
+      const res = await api.put(`/users/${userToReject._id}/reject`, { reason: rejectReason });
+      toast({
+        title: 'Registration Rejected',
+        description: res.data.message || `Registration for ${userToReject.name} has been rejected.`,
+      });
+      setRejectDialogOpen(false);
+      setUserToReject(null);
+      setRejectReason('');
+      fetchPendingUsers();
+      fetchUsers();
+    } catch (err: any) {
+      toast({
+        title: 'Rejection Failed',
+        description: err.response?.data?.message || 'Failed to reject registration.',
+        variant: 'destructive',
+      });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -260,11 +339,19 @@ export default function AdminUsersPage() {
             <Users className="w-7 h-7 text-blue-600" />
             Manage Users
           </h1>
-          <p className="text-slate-500 mt-1">View and manage society members</p>
+          <p className="text-slate-500 mt-1">Review resident registrations & manage society members</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={fetchUsers} disabled={loading}>
-            <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              fetchUsers();
+              fetchPendingUsers();
+            }}
+            disabled={loading || pendingLoading}
+          >
+            <RefreshCw className={`w-4 h-4 mr-1 ${loading || pendingLoading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           {isManager && (
@@ -275,6 +362,30 @@ export default function AdminUsersPage() {
           )}
         </div>
       </div>
+
+      {/* Action Required Banner for Pending Approvals */}
+      {pendingUsers.length > 0 && activeTab !== 'pending' && (
+        <Alert className="border-amber-300 bg-amber-50 text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm rounded-xl py-3 px-4">
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-5 h-5 text-amber-600 shrink-0" />
+            <div>
+              <AlertTitle className="text-xs font-bold text-amber-900">
+                Action Required: {pendingUsers.length} Registration Request{pendingUsers.length > 1 ? 's' : ''} Pending
+              </AlertTitle>
+              <AlertDescription className="text-xs text-amber-800">
+                Resident accounts require your verification of identity and flat details before they can access the portal.
+              </AlertDescription>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => setActiveTab('pending')}
+            className="h-8 text-xs bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0 self-end sm:self-center shadow-xs"
+          >
+            Review Pending ({pendingUsers.length})
+          </Button>
+        </Alert>
+      )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -291,15 +402,27 @@ export default function AdminUsersPage() {
             </div>
           </CardContent>
         </Card>
-        <Card className="border-0 shadow-sm">
+        <Card
+          className={`border-0 shadow-sm cursor-pointer transition-colors ${
+            pendingUsers.length > 0 ? 'bg-amber-50/60 ring-1 ring-amber-300' : ''
+          }`}
+          onClick={() => setActiveTab('pending')}
+        >
           <CardContent className="pt-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
-                <Shield className="w-5 h-5 text-purple-600" />
+              <div className="w-10 h-10 rounded-lg bg-amber-100 flex items-center justify-center">
+                <Clock className="w-5 h-5 text-amber-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-slate-900">{users.filter(u => u.role === 'admin').length}</p>
-                <p className="text-xs text-slate-500">Admins</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-2xl font-bold text-amber-900">{pendingUsers.length}</p>
+                  {pendingUsers.length > 0 && (
+                    <span className="text-[10px] bg-amber-200 text-amber-900 font-bold px-1.5 py-0.5 rounded-full">
+                      New
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-600 font-medium">Pending Approvals</p>
               </div>
             </div>
           </CardContent>
@@ -320,20 +443,267 @@ export default function AdminUsersPage() {
         <Card className="border-0 shadow-sm">
           <CardContent className="pt-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-amber-100 flex items-center justify-center">
-                <User className="w-5 h-5 text-amber-600" />
+              <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
+                <Shield className="w-5 h-5 text-purple-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-slate-900">{users.filter(u => u.role === 'resident').length}</p>
-                <p className="text-xs text-slate-500">Residents</p>
+                <p className="text-2xl font-bold text-slate-900">{users.filter(u => u.role === 'admin').length}</p>
+                <p className="text-xs text-slate-500">Admins</p>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Filters */}
-      <Card className="border-0 shadow-sm">
+      {/* Navigation Tabs */}
+      <div className="flex border-b border-slate-200 gap-1 sm:gap-2 overflow-x-auto scrollbar-none">
+        <button
+          type="button"
+          onClick={() => setActiveTab('members')}
+          className={`py-2.5 px-3 sm:px-4 font-semibold text-xs sm:text-sm border-b-2 transition-colors flex items-center gap-1.5 sm:gap-2 shrink-0 ${
+            activeTab === 'members'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          Active Members ({pagination?.total || users.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('pending')}
+          className={`py-2.5 px-3 sm:px-4 font-semibold text-xs sm:text-sm border-b-2 transition-colors flex items-center gap-1.5 sm:gap-2 shrink-0 ${
+            activeTab === 'pending'
+              ? 'border-amber-600 text-amber-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          Pending Approvals
+          {pendingUsers.length > 0 && (
+            <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-xs px-2 py-0.2 rounded-full">
+              {pendingUsers.length}
+            </Badge>
+          )}
+        </button>
+      </div>
+
+      {activeTab === 'pending' ? (
+        <Card className="border-0 shadow-sm">
+          <CardContent className="p-0">
+            {pendingLoading ? (
+              <div className="flex items-center justify-center py-16">
+                <RefreshCw className="w-6 h-6 animate-spin text-amber-600" />
+              </div>
+            ) : pendingUsers.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-slate-500">
+                <CheckCircle className="w-12 h-12 mb-3 text-emerald-400 opacity-80" />
+                <p className="font-semibold text-slate-800">All caught up!</p>
+                <p className="text-xs text-slate-500 mt-1">There are no pending registrations requiring review.</p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop View: Full Data Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Applicant</TableHead>
+                        <TableHead>Contact (SMS to Verify)</TableHead>
+                        <TableHead>Flat & Role</TableHead>
+                        <TableHead>Applied Date</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pendingUsers.map((u) => (
+                        <TableRow key={u._id}>
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-sm shrink-0">
+                                {u.name?.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+                              </div>
+                              <div>
+                                <p className="font-semibold text-slate-900">{u.name}</p>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                                  <Mail className="w-3 h-3 text-emerald-600 shrink-0" />
+                                  <span>{u.email}</span>
+                                  <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 py-0 px-1.5 font-medium">
+                                    Email Verified
+                                  </Badge>
+                                </div>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
+                                <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                {u.phone}
+                              </div>
+                              <span className="text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-full inline-block">
+                                Manager to Verify
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="space-y-1">
+                              {u.flat_no ? (
+                                <Badge variant="outline" className="bg-slate-50 text-slate-800 font-semibold">
+                                  <MapPin className="w-3 h-3 mr-1 text-slate-500" />
+                                  Flat {u.flat_no}
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="bg-slate-50 text-slate-600">
+                                  Security / Gate
+                                </Badge>
+                              )}
+                              <p className="text-xs text-slate-500 capitalize">
+                                {u.role === 'resident' ? `${u.resident_type || 'Resident'} Request` : u.role}
+                              </p>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-xs text-slate-600">
+                              {u.createdAt || u.created_at ? new Date(u.createdAt || u.created_at!).toLocaleDateString() : 'Recent'}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <Button
+                                size="sm"
+                                onClick={() => handleApproveRegistration(u)}
+                                disabled={approveLoadingId === u._id}
+                                className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
+                              >
+                                {approveLoadingId === u._id ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 mr-1" /> Approve
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setUserToReject(u);
+                                  setRejectReason('');
+                                  setRejectDialogOpen(true);
+                                }}
+                                disabled={approveLoadingId === u._id}
+                                className="h-8 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 text-xs font-semibold"
+                              >
+                                <X className="w-3.5 h-3.5 mr-1" /> Reject
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {/* Mobile View: High-Visibility Action Cards */}
+                <div className="block md:hidden p-3 space-y-3">
+                  {pendingUsers.map((u) => (
+                    <div key={u._id} className="bg-white border border-amber-200/90 rounded-2xl p-4 space-y-3 shadow-xs">
+                      {/* Applicant & Email */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-sm shrink-0 border border-amber-200">
+                            {u.name?.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm text-slate-900 leading-tight break-words">{u.name}</p>
+                            <p className="text-xs text-slate-500 break-all">{u.email}</p>
+                          </div>
+                        </div>
+                        <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0 font-semibold py-0.5 px-2">
+                          Email Verified
+                        </Badge>
+                      </div>
+
+                      {/* Flat & Mobile Grid */}
+                      <div className="grid grid-cols-2 gap-2 bg-slate-50/80 p-2.5 rounded-xl border border-slate-100 text-xs">
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Flat & Role</span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {u.flat_no ? (
+                              <Badge variant="outline" className="bg-white text-slate-800 font-bold text-[11px] border-slate-200">
+                                Flat {u.flat_no}
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="bg-white text-slate-600 text-[11px]">
+                                Security
+                              </Badge>
+                            )}
+                            <span className="text-[11px] text-slate-600 font-semibold capitalize">
+                              {u.role === 'resident' ? (u.resident_type || 'Resident') : u.role}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Mobile (Unverified SMS)</span>
+                          <p className="font-bold text-slate-800 text-xs flex items-center gap-1">
+                            <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                            {u.phone}
+                          </p>
+                          <span className="text-[9px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded-full border border-amber-200 font-semibold inline-block">
+                            Verify with Resident
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Date & Note */}
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
+                        <span>Applied: {u.createdAt || u.created_at ? new Date(u.createdAt || u.created_at!).toLocaleDateString() : 'Recent'}</span>
+                        <span className="text-slate-500 font-medium">Status: Pending Approval</span>
+                      </div>
+
+                      {/* Touch-Friendly Action Buttons */}
+                      <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-slate-100">
+                        <Button
+                          size="sm"
+                          onClick={() => handleApproveRegistration(u)}
+                          disabled={approveLoadingId === u._id}
+                          className="h-10 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs"
+                        >
+                          {approveLoadingId === u._id ? (
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <>
+                              <Check className="w-4 h-4 mr-1.5" /> Approve
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setUserToReject(u);
+                            setRejectReason('');
+                            setRejectDialogOpen(true);
+                          }}
+                          disabled={approveLoadingId === u._id}
+                          className="h-10 w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 text-xs font-bold rounded-xl"
+                        >
+                          <X className="w-4 h-4 mr-1.5" /> Reject
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* Filters */}
+          <Card className="border-0 shadow-sm">
         <CardContent className="pt-4">
           <div className="flex flex-col md:flex-row gap-4">
             <div className="flex-1 relative">
@@ -387,123 +757,288 @@ export default function AdminUsersPage() {
               <p>No users found</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>User</TableHead>
-                    <TableHead>Contact</TableHead>
-                    <TableHead>Flat</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredUsers.map((u) => {
-                    const roleInfo = getRoleInfo(u.role, u.resident_type);
-                    const RoleIcon = roleInfo.icon;
-                    return (
-                      <TableRow key={u._id}>
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center flex-shrink-0">
-                              <span className="text-white font-semibold text-sm">
-                                {u.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                              </span>
+            <>
+              {/* Desktop View: Full Data Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>User</TableHead>
+                      <TableHead>Contact</TableHead>
+                      <TableHead>Flat</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredUsers.map((u) => {
+                      const roleInfo = getRoleInfo(u.role, u.resident_type);
+                      const RoleIcon = roleInfo.icon;
+                      return (
+                        <TableRow key={u._id}>
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center flex-shrink-0">
+                                <span className="text-white font-semibold text-sm">
+                                  {u.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                                </span>
+                              </div>
+                              <div>
+                                <p className="font-medium text-slate-900">{u.name}</p>
+                                <p className="text-xs text-slate-500">{u.email}</p>
+                              </div>
                             </div>
-                            <div>
-                              <p className="font-medium text-slate-900">{u.name}</p>
-                              <p className="text-xs text-slate-500">{u.email}</p>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1 text-sm text-slate-600">
+                              <Phone className="w-3.5 h-3.5" />
+                              {u.phone || 'N/A'}
                             </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1 text-sm text-slate-600">
-                            <Phone className="w-3.5 h-3.5" />
-                            {u.phone || 'N/A'}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {u.flat_no ? (
-                            <Badge variant="outline" className="bg-slate-50">
-                              <MapPin className="w-3 h-3 mr-1" />
-                              {u.flat_no}
+                          </TableCell>
+                          <TableCell>
+                            {u.flat_no ? (
+                              <Badge variant="outline" className="bg-slate-50">
+                                <MapPin className="w-3 h-3 mr-1" />
+                                {u.flat_no}
+                              </Badge>
+                            ) : (
+                              <span className="text-slate-400 text-sm">N/A</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className={roleInfo.color}>
+                              <RoleIcon className="w-3 h-3 mr-1" />
+                              {roleInfo.label}
                             </Badge>
-                          ) : (
-                            <span className="text-slate-400 text-sm">N/A</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className={roleInfo.color}>
-                            <RoleIcon className="w-3 h-3 mr-1" />
-                            {roleInfo.label}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {u.is_active ? (
-                            <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
-                              <CheckCircle className="w-3 h-3 mr-1" />
-                              Active
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
-                              <X className="w-3 h-3 mr-1" />
-                              Inactive
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => {
-                                setSelectedUser(u);
-                                setViewDialogOpen(true);
-                              }}
-                            >
-                              <Eye className="w-4 h-4" />
-                            </Button>
-                            {isManager && u.role !== 'manager' && (
-                              <>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => {
-                                    setSelectedUser(u);
-                                    setNewRole(u.role);
-                                    setRoleDialogOpen(true);
-                                  }}
-                                >
-                                  <Edit className="w-4 h-4" />
-                                </Button>
-                                {u.is_active && (
+                          </TableCell>
+                          <TableCell>
+                            {u.is_active ? (
+                              <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                                <CheckCircle className="w-3 h-3 mr-1" />
+                                Active
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
+                                <X className="w-3 h-3 mr-1" />
+                                Inactive
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => {
+                                  setSelectedUser(u);
+                                  setViewDialogOpen(true);
+                                }}
+                              >
+                                <Eye className="w-4 h-4" />
+                              </Button>
+                              {isManager && u.role !== 'manager' && (
+                                <>
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="text-red-600 hover:text-red-700 hover:bg-red-50"
                                     onClick={() => {
                                       setSelectedUser(u);
-                                      setDeleteDialogOpen(true);
+                                      setNewRole(u.role);
+                                      setRoleDialogOpen(true);
                                     }}
                                   >
-                                    <Trash2 className="w-4 h-4" />
+                                    <Edit className="w-4 h-4" />
                                   </Button>
-                                )}
-                              </>
-                            )}
+                                  {u.is_active && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                      onClick={() => {
+                                        setSelectedUser(u);
+                                        setDeleteDialogOpen(true);
+                                      }}
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </Button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Mobile View: High-Visibility Member Cards */}
+              <div className="block md:hidden p-3 space-y-3">
+                {filteredUsers.map((u) => {
+                  const roleInfo = getRoleInfo(u.role, u.resident_type);
+                  const RoleIcon = roleInfo.icon;
+                  return (
+                    <div key={u._id} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-xs">
+                      {/* Header: Avatar, Name, Email, Status */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
+                            {u.name?.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm text-slate-900 leading-tight break-words">{u.name}</p>
+                            <p className="text-xs text-slate-500 break-all">{u.email}</p>
+                          </div>
+                        </div>
+                        <div className="shrink-0">
+                          {u.is_active ? (
+                            <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold text-[11px] py-0.5 px-2">
+                              <CheckCircle className="w-3 h-3 mr-1 inline" /> Active
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 font-semibold text-[11px] py-0.5 px-2">
+                              <X className="w-3 h-3 mr-1 inline" /> Inactive
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Details Grid: Flat & Role, Contact Number */}
+                      <div className="grid grid-cols-2 gap-2 bg-slate-50/80 p-2.5 rounded-xl border border-slate-100 text-xs">
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Flat & Role</span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {u.flat_no ? (
+                              <Badge variant="outline" className="bg-white text-slate-800 font-bold text-[11px] border-slate-200">
+                                <MapPin className="w-3 h-3 mr-0.5 text-slate-500 inline" /> Flat {u.flat_no}
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="bg-white text-slate-500 text-[11px] border-slate-200">
+                                No Flat
+                              </Badge>
+                            )}
+                            <Badge variant="outline" className={`text-[11px] py-0.5 px-2 font-semibold ${roleInfo.color}`}>
+                              <RoleIcon className="w-3 h-3 mr-1 inline" />
+                              {roleInfo.label}
+                            </Badge>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Contact Number</span>
+                          <p className="font-semibold text-slate-800 text-xs flex items-center gap-1.5 pt-0.5">
+                            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="break-all">{u.phone || 'N/A'}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Touch-Friendly Action Buttons */}
+                      <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setSelectedUser(u);
+                            setViewDialogOpen(true);
+                          }}
+                          className="flex-1 h-9 text-xs font-semibold rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50"
+                        >
+                          <Eye className="w-3.5 h-3.5 mr-1 text-slate-500" /> View Details
+                        </Button>
+
+                        {isManager && u.role !== 'manager' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setSelectedUser(u);
+                                setNewRole(u.role);
+                                setRoleDialogOpen(true);
+                              }}
+                              className="flex-1 h-9 text-xs font-semibold rounded-xl border-blue-200 text-blue-700 hover:bg-blue-50"
+                            >
+                              <Edit className="w-3.5 h-3.5 mr-1" /> Edit Role
+                            </Button>
+
+                            {u.is_active && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSelectedUser(u);
+                                  setDeleteDialogOpen(true);
+                                }}
+                                className="h-9 px-3 text-xs font-semibold rounded-xl border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                aria-label="Deactivate or delete user"
+                                title="Deactivate or delete user"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
+      </>
+      )}
+
+      {/* Reject Registration Dialog */}
+      <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-red-600 flex items-center gap-2">
+              <AlertCircle className="w-5 h-5" />
+              Reject Registration
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to reject the registration request for{' '}
+              <span className="font-semibold text-slate-900">{userToReject?.name}</span> (Flat {userToReject?.flat_no || 'N/A'})?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <Label htmlFor="reject-reason" className="text-xs text-slate-600">
+              Reason for Rejection (Optional)
+            </Label>
+            <Input
+              id="reject-reason"
+              placeholder="e.g. Unverified residency, incorrect flat number, or duplicate request"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRejectDialogOpen(false);
+                setUserToReject(null);
+                setRejectReason('');
+              }}
+              disabled={actionLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmReject}
+              disabled={actionLoading}
+            >
+              {actionLoading ? 'Rejecting...' : 'Confirm Rejection'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* View User Dialog */}
       <Dialog open={viewDialogOpen} onOpenChange={setViewDialogOpen}>
@@ -569,11 +1104,13 @@ export default function AdminUsersPage() {
                 <div className="col-span-2">
                   <p className="text-xs text-slate-500">Member Since</p>
                   <p className="text-sm font-medium">
-                    {new Date(selectedUser.created_at).toLocaleDateString('en-IN', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })}
+                    {selectedUser.created_at
+                      ? new Date(selectedUser.created_at).toLocaleDateString('en-IN', {
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric',
+                        })
+                      : 'N/A'}
                   </p>
                 </div>
               </div>

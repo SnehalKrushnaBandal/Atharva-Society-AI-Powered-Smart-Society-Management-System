@@ -160,7 +160,7 @@ export default function EmergencyPage() {
       await triggerEmergency(notes);
       toast({
         title: 'Emergency Alert Broadcasted! 🚨',
-        description: 'All residents, management, and security staff have been notified instantly.',
+        description: 'Management and security staff have been notified.',
       });
       fetchHistory(1);
     } catch (error) {
@@ -292,8 +292,8 @@ export default function EmergencyPage() {
     <div className="space-y-8">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-gray-900">Emergency & Helplines</h1>
-        <p className="text-gray-600 mt-1">
+        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Emergency & Helplines</h1>
+        <p className="text-xs sm:text-sm text-gray-600 mt-1">
           Official emergency helplines, Atharva Society emergency response, and Lift SOS broadcast
         </p>
       </div>
@@ -486,11 +486,11 @@ export default function EmergencyPage() {
       {/* Section 1: Official National Emergency Helplines */}
       <div className="space-y-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <ShieldAlert className="w-6 h-6 text-blue-600" />
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900 flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600 shrink-0" />
             Official Emergency Helplines
           </h2>
-          <p className="text-sm text-gray-600">
+          <p className="text-xs sm:text-sm text-gray-600 mt-1">
             Verified national public emergency service numbers for immediate dispatch
           </p>
         </div>
@@ -543,19 +543,19 @@ export default function EmergencyPage() {
 
       {/* Section 2: Atharva Society Internal Emergency Contacts */}
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-              <AlertOctagon className="w-6 h-6 text-teal-700" />
-              Atharva Society Internal Emergency Contacts
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 flex items-center gap-2">
+              <AlertOctagon className="w-5 h-5 sm:w-6 sm:h-6 text-teal-700 shrink-0" />
+              Atharva Society Internal Contacts
             </h2>
-            <p className="text-sm text-gray-600">
+            <p className="text-xs sm:text-sm text-gray-600 mt-1">
               Society-specific emergency contacts (Lift technician, security gate, electrician, plumber) managed via Society Services
             </p>
           </div>
 
           {isManagerOrAdmin && (
-            <Link href="/services">
+            <Link href="/services" className="self-start sm:self-auto">
               <Button variant="outline" size="sm" className="text-teal-700 border-teal-200 hover:bg-teal-50">
                 <Settings className="w-4 h-4 mr-1.5" />
                 Configure Contacts
@@ -681,7 +681,73 @@ export default function EmergencyPage() {
             </div>
           ) : history && history.data.length > 0 ? (
             <>
-              <div className="overflow-x-auto">
+              {/* Mobile Card View */}
+              <div className="block md:hidden space-y-3">
+                {history.data.map((emergency: Emergency) => (
+                  <div
+                    key={emergency._id}
+                    className="p-3.5 rounded-lg border border-gray-200 bg-white shadow-xs space-y-2.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-gray-900 text-sm">
+                          {emergency.triggered_by?.name || 'Resident'}
+                        </p>
+                        <p className="text-gray-500">
+                          Flat {emergency.flat_no || emergency.triggered_by?.flat_no || 'Unknown'}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={emergency.status === 'active' ? 'destructive' : 'default'}
+                        className={
+                          emergency.status === 'resolved'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-red-600 text-white'
+                        }
+                      >
+                        {emergency.status.toUpperCase()}
+                      </Badge>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-gray-100 text-[11px]">
+                      <div>
+                        <span className="text-gray-400 block">Triggered</span>
+                        <span className="font-medium text-gray-700">
+                          {formatDate(emergency.triggered_at)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block">Response Time</span>
+                        <span className="font-medium text-gray-700">
+                          {getResponseTime(emergency) || '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {emergency.resolved_by && (
+                      <div className="pt-1 text-[11px] text-gray-600 bg-gray-50 p-2 rounded">
+                        <span className="text-gray-400 block">Resolved by:</span>
+                        <span className="font-medium text-gray-800">{emergency.resolved_by.name}</span>
+                        {emergency.resolved_at && (
+                          <span className="text-gray-500 block text-[10px]">
+                            {formatDate(emergency.resolved_at)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {emergency.notes && (
+                      <div className="pt-1 text-[11px] text-gray-600">
+                        <span className="text-gray-400 block">Notes:</span>
+                        <p className="italic text-gray-700">{emergency.notes}</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -789,13 +855,13 @@ export default function EmergencyPage() {
           }
         }
       }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-emerald-600">
-              <CheckCircle className="w-5 h-5" />
+            <DialogTitle className="flex items-center gap-2 text-emerald-600 text-lg sm:text-xl">
+              <CheckCircle className="w-5 h-5 shrink-0" />
               Resolve Lift Emergency
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs sm:text-sm">
               Confirm that occupants have been safely evacuated and the lift situation is resolved.
             </DialogDescription>
           </DialogHeader>
@@ -831,9 +897,10 @@ export default function EmergencyPage() {
             </div>
           )}
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="flex-col sm:flex-row gap-2 sm:gap-0 pt-2">
             <Button
               variant="outline"
+              className="w-full sm:w-auto"
               onClick={() => {
                 setResolveDialogOpen(false);
                 setSelectedEmergency(null);
@@ -845,7 +912,7 @@ export default function EmergencyPage() {
             </Button>
             <Button
               variant="default"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white"
               onClick={handleResolve}
               disabled={resolveLoading}
             >

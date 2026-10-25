@@ -2,11 +2,14 @@
 
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter, usePathname } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { useEmergency } from '@/hooks/useEmergency';
 import { Building2, Home, ClipboardList, Siren, LogOut } from 'lucide-react';
+import PushNotificationPrompt from '@/components/dashboard/PushNotificationPrompt';
+import { Toaster } from '@/components/ui/toaster';
 
 export default function WatchmanLayout({
   children,
@@ -15,6 +18,24 @@ export default function WatchmanLayout({
 }) {
   const { user, logout, loading, isAuthenticated } = useAuth();
   const { activeEmergency } = useEmergency();
+  const { toast } = useToast();
+  const alertedEmergencyIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (activeEmergency && activeEmergency._id && activeEmergency._id !== alertedEmergencyIdRef.current) {
+      alertedEmergencyIdRef.current = activeEmergency._id;
+      toast({
+        title: `🚨 EMERGENCY ALERT - Flat ${activeEmergency.flat_no}`,
+        description: `Lift emergency reported in Flat ${activeEmergency.flat_no}. Immediate action required!`,
+        variant: 'destructive',
+      });
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate([400, 200, 400]);
+      }
+    } else if (!activeEmergency) {
+      alertedEmergencyIdRef.current = null;
+    }
+  }, [activeEmergency, toast]);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -103,6 +124,7 @@ export default function WatchmanLayout({
 
       {/* Content */}
       <main className="p-4">
+        <PushNotificationPrompt />
         {children}
       </main>
 
@@ -131,6 +153,7 @@ export default function WatchmanLayout({
           })}
         </div>
       </nav>
+      <Toaster />
     </div>
   );
 }

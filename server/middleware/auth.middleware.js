@@ -37,6 +37,20 @@ const authenticate = async (req, res, next) => {
       });
     }
     
+    if (user.approval_status === 'pending') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account registration is pending approval by the society manager.'
+      });
+    }
+
+    if (user.approval_status === 'rejected') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account registration was rejected.'
+      });
+    }
+
     if (!user.is_active) {
       return res.status(401).json({
         success: false,

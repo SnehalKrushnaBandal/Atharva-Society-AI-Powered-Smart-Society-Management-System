@@ -46,5 +46,9 @@ const PaymentLogSchema = new mongoose.Schema({
 PaymentLogSchema.index({ user_id: 1 });
 PaymentLogSchema.index({ flat_no: 1 });
 PaymentLogSchema.index({ payment_date: -1 });
+// Prevent duplicate payment logs for the same Razorpay payment
+PaymentLogSchema.index({ transaction_id: 1 }, { unique: true, sparse: true });
+// Fast lookup by order ID (used by webhook)
+PaymentLogSchema.index({ razorpay_order_id: 1 }, { sparse: true });
 
 module.exports = mongoose.model('PaymentLog', PaymentLogSchema);

@@ -233,11 +233,11 @@ export default function AdminPaymentsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">All Payments & Maintenance</h1>
-          <p className="text-gray-600 mt-1">Society-wide maintenance records and payment tracking</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">All Payments & Maintenance</h1>
+          <p className="text-xs sm:text-sm text-gray-600 mt-1">Society-wide maintenance records and payment tracking</p>
         </div>
         {user?.role === 'manager' && (
-          <Button onClick={() => setShowGenerateDialog(true)} className="bg-gradient-to-r from-teal-600 to-teal-700 hover:from-teal-700 hover:to-teal-800 text-white">
+          <Button onClick={() => setShowGenerateDialog(true)} className="w-full sm:w-auto bg-gradient-to-r from-teal-600 to-teal-700 hover:from-teal-700 hover:to-teal-800 text-white shadow-sm">
             <ClipboardList className="w-4 h-4 mr-2" /> Generate Monthly Dues
           </Button>
         )}
@@ -245,39 +245,39 @@ export default function AdminPaymentsPage() {
 
       {/* Stats Cards */}
       {stats && (
-        <div className="grid gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Card className="border-slate-200">
-            <CardContent className="pt-6">
+            <CardContent className="p-3 sm:p-4 md:p-6">
               <div className="text-center">
-                <p className="text-sm text-gray-500 font-medium">Total Flats</p>
-                <p className="text-3xl font-bold text-gray-900">{stats.totals.totalFlats}</p>
+                <p className="text-xs sm:text-sm text-gray-500 font-medium">Total Flats</p>
+                <p className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 mt-1">{stats.totals.totalFlats}</p>
               </div>
             </CardContent>
           </Card>
           <Card className="bg-green-50 border-green-200">
-            <CardContent className="pt-6">
+            <CardContent className="p-3 sm:p-4 md:p-6">
               <div className="text-center">
-                <p className="text-sm text-green-600 font-medium">Collected</p>
-                <p className="text-3xl font-bold text-green-700">{formatAmount(stats.totals.totalCollected)}</p>
-                <p className="text-xs text-green-600">{stats.byStatus.paid.count} flats paid</p>
+                <p className="text-xs sm:text-sm text-green-600 font-medium">Collected</p>
+                <p className="text-lg sm:text-xl md:text-2xl font-bold text-green-700 mt-1 truncate">{formatAmount(stats.totals.totalCollected)}</p>
+                <p className="text-[10px] sm:text-xs text-green-600 mt-0.5">{stats.byStatus.paid.count} flats paid</p>
               </div>
             </CardContent>
           </Card>
           <Card className="bg-amber-50 border-amber-200">
-            <CardContent className="pt-6">
+            <CardContent className="p-3 sm:p-4 md:p-6">
               <div className="text-center">
-                <p className="text-sm text-amber-600 font-medium">Pending</p>
-                <p className="text-3xl font-bold text-amber-700">{formatAmount(stats.byStatus.pending.totalAmount)}</p>
-                <p className="text-xs text-amber-600">{stats.byStatus.pending.count} flats pending</p>
+                <p className="text-xs sm:text-sm text-amber-600 font-medium">Pending</p>
+                <p className="text-lg sm:text-xl md:text-2xl font-bold text-amber-700 mt-1 truncate">{formatAmount(stats.byStatus.pending.totalAmount)}</p>
+                <p className="text-[10px] sm:text-xs text-amber-600 mt-0.5">{stats.byStatus.pending.count} pending</p>
               </div>
             </CardContent>
           </Card>
           <Card className="bg-red-50 border-red-200">
-            <CardContent className="pt-6">
+            <CardContent className="p-3 sm:p-4 md:p-6">
               <div className="text-center">
-                <p className="text-sm text-red-600 font-medium">Overdue</p>
-                <p className="text-3xl font-bold text-red-700">{formatAmount(stats.byStatus.overdue.totalAmount)}</p>
-                <p className="text-xs text-red-600">{stats.byStatus.overdue.count} flats overdue</p>
+                <p className="text-xs sm:text-sm text-red-600 font-medium">Overdue</p>
+                <p className="text-lg sm:text-xl md:text-2xl font-bold text-red-700 mt-1 truncate">{formatAmount(stats.byStatus.overdue.totalAmount)}</p>
+                <p className="text-[10px] sm:text-xs text-red-600 mt-0.5">{stats.byStatus.overdue.count} overdue</p>
               </div>
             </CardContent>
           </Card>
@@ -286,12 +286,12 @@ export default function AdminPaymentsPage() {
 
       {/* Filters */}
       <Card>
-        <CardContent className="pt-6">
-          <div className="flex flex-wrap gap-4">
-            <div className="w-full sm:w-auto">
-              <label className="text-sm text-gray-500 mb-1 block">Month</label>
+        <CardContent className="p-4 sm:p-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div>
+              <label className="text-xs sm:text-sm text-gray-500 mb-1 block font-medium">Month</label>
               <Select value={monthFilter} onValueChange={setMonthFilter}>
-                <SelectTrigger className="w-full sm:w-[150px]">
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select month" />
                 </SelectTrigger>
                 <SelectContent>
@@ -303,10 +303,10 @@ export default function AdminPaymentsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="w-full sm:w-auto">
-              <label className="text-sm text-gray-500 mb-1 block">Year</label>
+            <div>
+              <label className="text-xs sm:text-sm text-gray-500 mb-1 block font-medium">Year</label>
               <Select value={yearFilter} onValueChange={setYearFilter}>
-                <SelectTrigger className="w-full sm:w-[120px]">
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select year" />
                 </SelectTrigger>
                 <SelectContent>
@@ -318,10 +318,10 @@ export default function AdminPaymentsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="w-full sm:w-auto">
-              <label className="text-sm text-gray-500 mb-1 block">Status</label>
+            <div>
+              <label className="text-xs sm:text-sm text-gray-500 mb-1 block font-medium">Status</label>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full sm:w-[140px]">
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="All Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -368,7 +368,71 @@ export default function AdminPaymentsPage() {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              {/* Mobile Card List */}
+              <div className="block md:hidden space-y-3">
+                {maintenance.map((m) => (
+                  <div
+                    key={m._id}
+                    className="p-3.5 rounded-lg border border-gray-200 bg-white shadow-xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-gray-900 text-base">Flat {m.flat_no}</span>
+                          <StatusBadge variant={paymentStatusVariant[m.status]} dot>
+                            {m.status === 'paid' ? 'Paid' : m.status === 'overdue' ? 'Overdue' : 'Pending'}
+                          </StatusBadge>
+                        </div>
+                        <p className="text-xs font-medium text-gray-700 mt-1">{m.user_id?.name || 'N/A'}</p>
+                        <p className="text-[11px] text-gray-500">{m.user_id?.email || ''}</p>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-bold text-gray-900 text-base">{formatAmount(m.total_amount)}</span>
+                        {m.late_fee > 0 && (
+                          <span className="text-[10px] text-red-600 block">
+                            +{formatAmount(m.late_fee)} late fee
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100 text-xs">
+                      <div>
+                        <span className="text-gray-400 block text-[11px]">Due Date</span>
+                        <span className="font-medium text-gray-700">{formatDate(m.due_date)}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[11px]">Paid Date</span>
+                        <span className="font-medium text-gray-700">{m.paid_date ? formatDate(m.paid_date) : '—'}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSelectedRecordForDetails(m)}
+                        className="flex-1 text-gray-700 hover:text-teal-700 hover:bg-teal-50 text-xs h-8"
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1 text-teal-600" />
+                        Details
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleDownloadPDF(m)}
+                        className="flex-1 text-blue-600 hover:text-blue-700 hover:bg-blue-50 text-xs h-8"
+                      >
+                        <Download className="w-3.5 h-3.5 mr-1" />
+                        PDF
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -439,8 +503,8 @@ export default function AdminPaymentsPage() {
 
               {/* Pagination */}
               {pagination.pages > 1 && (
-                <div className="flex items-center justify-between mt-4">
-                  <p className="text-sm text-gray-500">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4">
+                  <p className="text-xs sm:text-sm text-gray-500 text-center sm:text-left">
                     Showing {(pagination.current - 1) * pagination.limit + 1} to{' '}
                     {Math.min(pagination.current * pagination.limit, pagination.total)} of{' '}
                     {pagination.total} records
@@ -475,13 +539,13 @@ export default function AdminPaymentsPage() {
         open={Boolean(selectedRecordForDetails)}
         onOpenChange={(open) => !open && setSelectedRecordForDetails(null)}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle className="text-xl flex items-center gap-2">
-              <FileText className="w-5 h-5 text-teal-600" />
+            <DialogTitle className="text-lg sm:text-xl flex items-center gap-2">
+              <FileText className="w-5 h-5 text-teal-600 shrink-0" />
               Maintenance Statement Details
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs sm:text-sm">
               Atharva Society • Flat {selectedRecordForDetails?.flat_no}
             </DialogDescription>
           </DialogHeader>
@@ -555,16 +619,16 @@ export default function AdminPaymentsPage() {
             </div>
           )}
 
-          <DialogFooter className="flex justify-between gap-2">
+          <DialogFooter className="flex flex-col-reverse sm:flex-row justify-between gap-2 pt-2">
             <Button
               variant="outline"
               onClick={() => selectedRecordForDetails && handleDownloadPDF(selectedRecordForDetails)}
-              className="text-teal-700 border-teal-200 hover:bg-teal-50"
+              className="w-full sm:w-auto text-teal-700 border-teal-200 hover:bg-teal-50"
             >
               <Download className="w-4 h-4 mr-1.5" />
               Download PDF
             </Button>
-            <Button variant="ghost" onClick={() => setSelectedRecordForDetails(null)}>
+            <Button variant="ghost" className="w-full sm:w-auto" onClick={() => setSelectedRecordForDetails(null)}>
               Close
             </Button>
           </DialogFooter>
@@ -573,27 +637,25 @@ export default function AdminPaymentsPage() {
 
       {/* Generate Dialog */}
       <Dialog open={showGenerateDialog} onOpenChange={setShowGenerateDialog}>
-        <DialogContent>
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle>Generate Monthly Maintenance</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-lg sm:text-xl">Generate Monthly Maintenance</DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm">
               This will create maintenance records for all registered flats for{' '}
               {getMonthName(parseInt(monthFilter))} {yearFilter}.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4">
-            <p className="text-sm text-gray-600">
-              • Base amount: <strong>₹1,000</strong> per flat<br />
-              • Due date: <strong>18th</strong> of the month<br />
-              • Late fee: <strong>₹100</strong> after due date<br />
-              • Existing records will be skipped
-            </p>
+          <div className="py-3 text-xs sm:text-sm text-gray-600 space-y-1">
+            <p>• Base amount: <strong>₹1,000</strong> per flat</p>
+            <p>• Due date: <strong>18th</strong> of the month</p>
+            <p>• Late fee: <strong>₹100</strong> after due date</p>
+            <p>• Existing records will be skipped</p>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowGenerateDialog(false)}>
+          <DialogFooter className="flex flex-col sm:flex-row gap-2">
+            <Button variant="outline" className="w-full sm:w-auto" onClick={() => setShowGenerateDialog(false)}>
               Cancel
             </Button>
-            <Button onClick={handleGenerateMaintenance} disabled={generating} className="bg-teal-600 hover:bg-teal-700 text-white">
+            <Button onClick={handleGenerateMaintenance} disabled={generating} className="w-full sm:w-auto bg-teal-600 hover:bg-teal-700 text-white">
               {generating ? 'Generating...' : 'Generate'}
             </Button>
           </DialogFooter>

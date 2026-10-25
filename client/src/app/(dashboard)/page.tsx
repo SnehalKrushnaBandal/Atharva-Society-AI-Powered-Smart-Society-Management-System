@@ -16,7 +16,6 @@ import {
   PaymentCard,
   ComplaintsWidget,
   AssetStatusWidget,
-  EmergencyBanner,
   EmergencyButton,
 } from '@/components/dashboard';
 import {
@@ -33,6 +32,7 @@ import {
   Shield,
   Zap,
   Building2,
+  Clock,
 } from 'lucide-react';
 
 interface MaintenanceData {
@@ -53,15 +53,13 @@ export default function DashboardPage() {
   const { toast } = useToast();
   const { 
     activeEmergency, 
-    loading: emergencyLoading, 
     triggerEmergency, 
-    resolveEmergency,
     triggerLoading,
-    resolveLoading,
   } = useEmergency();
 
   const [maintenance, setMaintenance] = useState<MaintenanceData | null>(null);
   const [complaints, setComplaints] = useState<ComplaintsData>({ openCount: 0, inProgressCount: 0 });
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
   const [dataLoading, setDataLoading] = useState(true);
 
   // Check if user is admin/manager
@@ -74,7 +72,7 @@ export default function DashboardPage() {
     }
   }, [user, loading, router]);
 
-  // Fetch live maintenance and complaints data from existing endpoints
+  // Fetch live maintenance, complaints, and pending registrations data
   useEffect(() => {
     let isMounted = true;
     if (!isAuthenticated || !user || user.role === 'watchman') return;
@@ -82,10 +80,19 @@ export default function DashboardPage() {
     const fetchDashboardData = async () => {
       setDataLoading(true);
       try {
-        const [mRes, cRes] = await Promise.allSettled([
+        const fetchPromises: Promise<any>[] = [
           api.get('/maintenance/current'),
           api.get('/complaints'),
-        ]);
+        ];
+
+        if (['manager', 'admin'].includes(user.role)) {
+          fetchPromises.push(api.get('/users/pending-registrations'));
+        }
+
+        const results = await Promise.allSettled(fetchPromises);
+        const mRes = results[0];
+        const cRes = results[1];
+        const pRes = results[2];
 
         if (isMounted) {
           // Maintenance data processing
@@ -109,6 +116,13 @@ export default function DashboardPage() {
             setComplaints({ openCount, inProgressCount });
           } else {
             setComplaints({ openCount: 0, inProgressCount: 0 });
+          }
+
+          // Pending registrations processing
+          if (pRes && pRes.status === 'fulfilled' && pRes.value.data?.success && Array.isArray(pRes.value.data?.data)) {
+            setPendingApprovalsCount(pRes.value.data.data.length);
+          } else {
+            setPendingApprovalsCount(0);
           }
         }
       } catch (err) {
@@ -142,23 +156,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Handle emergency resolve (admin only)
-  const handleResolveEmergency = async (id: string) => {
-    try {
-      await resolveEmergency(id);
-      toast({
-        title: 'Emergency Resolved',
-        description: 'All residents have been notified.',
-      });
-    } catch (error: any) {
-      toast({
-        title: 'Failed to resolve',
-        description: error.message || 'Please try again',
-        variant: 'destructive',
-      });
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[50vh]">
@@ -178,15 +175,6 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      {/* Emergency Banner - Always at top if active */}
-      <EmergencyBanner
-        emergency={activeEmergency}
-        loading={emergencyLoading}
-        onResolve={handleResolveEmergency}
-        canResolve={isAdmin || false}
-        resolveLoading={resolveLoading}
-      />
-
       {/* Welcome Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
@@ -211,6 +199,37 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Pending Approvals Manager Notification Banner */}
+      {isAdmin && pendingApprovalsCount > 0 && (
+        <Card className="border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50/70 shadow-sm rounded-2xl overflow-hidden">
+          <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0 shadow-xs">
+                <Clock className="w-5 h-5 text-amber-600" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="font-bold text-sm text-amber-950">
+                    {pendingApprovalsCount} Resident Registration{pendingApprovalsCount > 1 ? 's' : ''} Pending Approval
+                  </p>
+                  <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-[10px] px-1.5 py-0 font-bold">
+                    Action Required
+                  </Badge>
+                </div>
+                <p className="text-xs text-amber-800/80 mt-0.5">
+                  Review applicant flat assignment and identity before granting portal access.
+                </p>
+              </div>
+            </div>
+            <Link href="/admin/users?tab=pending" className="w-full sm:w-auto shrink-0">
+              <Button size="sm" className="w-full sm:w-auto bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs">
+                Review Approvals ({pendingApprovalsCount})
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Quick Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -314,8 +333,13 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent className="pt-4">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <Link href="/admin/users">
-                <Button variant="secondary" className="w-full h-auto py-3.5 flex flex-col gap-2 bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-white rounded-xl">
+              <Link href={pendingApprovalsCount > 0 ? "/admin/users?tab=pending" : "/admin/users"}>
+                <Button variant="secondary" className="w-full h-auto py-3.5 flex flex-col gap-2 bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-white rounded-xl relative">
+                  {pendingApprovalsCount > 0 && (
+                    <span className="absolute top-2 right-2 bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow-xs">
+                      {pendingApprovalsCount}
+                    </span>
+                  )}
                   <Users className="w-5 h-5 text-teal-400" />
                   <span className="text-xs font-semibold">Manage Users</span>
                 </Button>

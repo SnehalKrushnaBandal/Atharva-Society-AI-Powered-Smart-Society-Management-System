@@ -1,7 +1,39 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const RegistrationVerification = require('../models/RegistrationVerification');
 const { generateOTP, getOTPExpiry } = require('../utils/generateOTP');
 const emailService = require('../services/email.service');
+const smsService = require('../services/sms.service');
+const {
+  isValidEmail,
+  isValidName,
+  isValidPhone,
+  normalizePhone,
+  validatePassword
+} = require('../utils/validators');
+
+// Helper: Hash OTP for secure storage
+const hashRegistrationOTP = (otp) => {
+  return crypto
+    .createHash('sha256')
+    .update(String(otp) + (process.env.JWT_SECRET || 'atharva_reg_secret_salt'))
+    .digest('hex');
+};
+
+// Helper: Generate signed verification token
+const generateVerificationToken = (target, type, verificationId) => {
+  return jwt.sign(
+    {
+      target,
+      type,
+      verification_id: verificationId,
+      purpose: `registration_${type}_verified`
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '30m' }
+  );
+};
 
 // Helper: Generate JWT Token
 const generateToken = (userId) => {
@@ -39,7 +71,18 @@ const isValidFlatNo = (flatNo) => {
  */
 exports.register = async (req, res, next) => {
   try {
-    const { name, email, password, flat_no, phone, role, resident_type } = req.body;
+    const {
+      name,
+      email,
+      password,
+      flat_no,
+      phone,
+      country_code,
+      role,
+      resident_type,
+      email_verification_token,
+      phone_verification_token
+    } = req.body;
 
     // Reject admin/manager registration through normal register endpoint
     if (role === 'manager' || role === 'admin') {
@@ -60,18 +103,46 @@ exports.register = async (req, res, next) => {
       });
     }
 
+    // Validate full name
+    if (!isValidName(name)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid full name (at least 2 letters, no numbers or special symbols).'
+      });
+    }
+
+    // Validate email format
+    if (!isValidEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address (e.g. user@gmail.com).'
+      });
+    }
+
+    // Validate password strength
+    const passwordValidation = validatePassword(password);
+    if (!passwordValidation.isValid) {
+      return res.status(400).json({
+        success: false,
+        message: passwordValidation.message
+      });
+    }
+
+    // Validate phone number
+    const activeCountryCode = country_code || '+91';
+    if (!isValidPhone(phone, activeCountryCode)) {
+      return res.status(400).json({
+        success: false,
+        message: activeCountryCode === '+91'
+          ? 'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.'
+          : 'Please enter a valid phone number.'
+      });
+    }
+
     if (targetRole !== 'watchman' && !flat_no) {
       return res.status(400).json({
         success: false,
         message: 'Flat number is required for residents.'
-      });
-    }
-
-    // Validate password length
-    if (password.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 6 characters'
       });
     }
 
@@ -83,8 +154,50 @@ exports.register = async (req, res, next) => {
       });
     }
 
+    const trimmedName = name.trim();
     const normalizedEmail = email.toLowerCase().trim();
-    const normalizedPhone = phone.trim();
+    const normalizedPhone = normalizePhone(phone, activeCountryCode);
+
+    // Enforce email verification token
+    if (!email_verification_token) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email address must be verified via OTP before completing registration.'
+      });
+    }
+
+    // 1. Verify Email Verification Token
+    let decodedEmail;
+    try {
+      decodedEmail = jwt.verify(email_verification_token, process.env.JWT_SECRET);
+    } catch (err) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired email verification token. Please verify your email again.'
+      });
+    }
+
+    if (decodedEmail.type !== 'email' || decodedEmail.target !== normalizedEmail) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email verification token does not match the registration email address.'
+      });
+    }
+
+    const emailRecord = await RegistrationVerification.findOne({
+      _id: decodedEmail.verification_id,
+      target: normalizedEmail,
+      type: 'email',
+      verified: true,
+      consumed: false
+    });
+
+    if (!emailRecord) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email verification record not found or already consumed. Please verify your email again.'
+      });
+    }
 
     // Check if email already exists
     const existingEmail = await User.findOne({ email: normalizedEmail });
@@ -96,7 +209,14 @@ exports.register = async (req, res, next) => {
     }
 
     // Check if phone number already exists
-    const existingPhone = await User.findOne({ phone: normalizedPhone });
+    const existingPhone = await User.findOne({
+      $or: [
+        { phone: normalizedPhone },
+        ...(normalizedPhone.startsWith('+91') && normalizedPhone.length === 13
+          ? [{ phone: normalizedPhone.slice(3) }]
+          : [])
+      ]
+    });
     if (existingPhone) {
       return res.status(400).json({
         success: false,
@@ -133,29 +253,40 @@ exports.register = async (req, res, next) => {
 
     // Create user
     const user = await User.create({
-      name,
+      name: trimmedName,
       email: normalizedEmail,
       password_hash: password, // Will be hashed by pre-save hook
       flat_no: targetRole === 'watchman' ? null : flat_no,
       phone: normalizedPhone,
       role: targetRole,
-      resident_type: targetResidentType
+      resident_type: targetResidentType,
+      approval_status: 'pending',
+      is_active: false,
+      is_verified: true,
+      is_email_verified: true,
+      is_phone_verified: false
     });
 
-    // Generate token
-    const token = generateToken(user._id);
-
-    // Set cookie
-    setTokenCookie(res, token);
+    // Mark verification records consumed so they cannot be reused
+    emailRecord.consumed = true;
+    await emailRecord.save();
 
     res.status(201).json({
       success: true,
-      message: 'Registration successful',
+      message: 'Registration submitted successfully! Your account is pending approval by the society manager. You will be able to log in once approved.',
       data: {
-        user: user.toJSON(),
-        token
+        user: {
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          flat_no: user.flat_no,
+          resident_type: user.resident_type,
+          approval_status: user.approval_status
+        }
       }
     });
+
 
   } catch (error) {
     // Handle mongoose validation or duplicate key errors
@@ -213,20 +344,37 @@ exports.login = async (req, res, next) => {
       });
     }
 
-    // Check if account is active
-    if (!user.is_active) {
-      return res.status(401).json({
-        success: false,
-        message: 'Your account has been deactivated. Please contact the manager.'
-      });
-    }
-
     // Compare password
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password'
+      });
+    }
+
+    // Check approval status
+    if (user.approval_status === 'pending') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your registration is pending approval by the society manager. You will be able to sign in once approved.'
+      });
+    }
+
+    if (user.approval_status === 'rejected') {
+      return res.status(403).json({
+        success: false,
+        message: user.rejection_reason
+          ? `Your registration was rejected: ${user.rejection_reason}. Please contact the manager.`
+          : 'Your registration has been rejected. Please contact the society manager.'
+      });
+    }
+
+    // Check if account is active
+    if (!user.is_active) {
+      return res.status(401).json({
+        success: false,
+        message: 'Your account has been deactivated. Please contact the manager.'
       });
     }
 
@@ -664,3 +812,367 @@ exports.resetPassword = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * @desc    Send Registration Email OTP
+ * @route   POST /api/auth/send-registration-email-otp
+ * @access  Public
+ */
+exports.sendRegistrationEmailOTP = async (req, res, next) => {
+  try {
+    const { email, name } = req.body;
+
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address (e.g. user@gmail.com).'
+      });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+
+    // Check if email already registered
+    const existingUser = await User.findOne({ email: normalizedEmail });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: 'This email is already registered. Please sign in instead.'
+      });
+    }
+
+    // Check resend cooldown (60 seconds)
+    const existingRecord = await RegistrationVerification.findOne({
+      target: normalizedEmail,
+      type: 'email'
+    });
+
+    if (existingRecord && existingRecord.last_sent_at) {
+      const elapsedMs = Date.now() - new Date(existingRecord.last_sent_at).getTime();
+      const cooldownMs = 60 * 1000;
+      if (elapsedMs < cooldownMs) {
+        const remainingSec = Math.ceil((cooldownMs - elapsedMs) / 1000);
+        return res.status(429).json({
+          success: false,
+          message: `Please wait ${remainingSec} second${remainingSec === 1 ? '' : 's'} before requesting a new OTP.`
+        });
+      }
+    }
+
+    // Generate 6-digit numeric OTP
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const otp_hash = hashRegistrationOTP(otp);
+    const expires_at = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
+
+    await RegistrationVerification.findOneAndUpdate(
+      { target: normalizedEmail, type: 'email' },
+      {
+        target: normalizedEmail,
+        type: 'email',
+        otp_hash,
+        verified: false,
+        verified_at: null,
+        attempts: 0,
+        last_sent_at: new Date(),
+        $inc: { send_count: 1 },
+        expires_at,
+        consumed: false
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    try {
+      await emailService.sendRegistrationEmailOTP({
+        email: normalizedEmail,
+        name: name ? name.trim() : '',
+        otp,
+        expiryMinutes: 10
+      });
+    } catch (mailError) {
+      console.error('Failed to send registration email OTP:', mailError);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to send verification email. Please check your email configuration or try again.'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Verification code sent to ${normalizedEmail}. Valid for 10 minutes.`
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Verify Registration Email OTP
+ * @route   POST /api/auth/verify-registration-email-otp
+ * @access  Public
+ */
+exports.verifyRegistrationEmailOTP = async (req, res, next) => {
+  try {
+    const { email, otp } = req.body;
+
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address.'
+      });
+    }
+
+    if (!otp || !/^\d{6}$/.test(String(otp).trim())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid 6-digit OTP code.'
+      });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const cleanOtp = String(otp).trim();
+
+    const record = await RegistrationVerification.findOne({
+      target: normalizedEmail,
+      type: 'email'
+    });
+
+    if (!record || !record.otp_hash || new Date() > new Date(record.expires_at)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Verification code has expired or was not requested. Please request a new OTP.'
+      });
+    }
+
+    if (record.attempts >= 5) {
+      return res.status(400).json({
+        success: false,
+        message: 'Too many failed verification attempts. Please request a new OTP.'
+      });
+    }
+
+    const hashedProvided = hashRegistrationOTP(cleanOtp);
+    if (hashedProvided !== record.otp_hash) {
+      record.attempts += 1;
+      await record.save();
+      const remaining = Math.max(0, 5 - record.attempts);
+      return res.status(400).json({
+        success: false,
+        message: `Invalid OTP code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`
+      });
+    }
+
+    // Mark as verified
+    record.verified = true;
+    record.verified_at = new Date();
+    record.otp_hash = null;
+    await record.save();
+
+    // Generate short-lived signed email verification token
+    const email_verification_token = generateVerificationToken(
+      normalizedEmail,
+      'email',
+      record._id.toString()
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Email address verified successfully.',
+      email_verification_token
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Send Registration Phone OTP (Twilio Verify v2)
+ * @route   POST /api/auth/send-registration-phone-otp
+ * @access  Public
+ */
+exports.sendRegistrationPhoneOTP = async (req, res, next) => {
+  try {
+    const { phone, country_code } = req.body;
+    const activeCountryCode = country_code || '+91';
+
+    if (!isValidPhone(phone, activeCountryCode)) {
+      return res.status(400).json({
+        success: false,
+        message: activeCountryCode === '+91'
+          ? 'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.'
+          : 'Please enter a valid phone number.'
+      });
+    }
+
+    const normalizedPhone = normalizePhone(phone, activeCountryCode);
+
+    // Check if phone already registered
+    const existingUser = await User.findOne({
+      $or: [
+        { phone: normalizedPhone },
+        ...(normalizedPhone.startsWith('+91') && normalizedPhone.length === 13
+          ? [{ phone: normalizedPhone.slice(3) }]
+          : [])
+      ]
+    });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: 'This mobile number is already registered. Please sign in instead.'
+      });
+    }
+
+    // Check resend cooldown (60 seconds)
+    const existingRecord = await RegistrationVerification.findOne({
+      target: normalizedPhone,
+      type: 'phone'
+    });
+
+    if (existingRecord && existingRecord.last_sent_at) {
+      const elapsedMs = Date.now() - new Date(existingRecord.last_sent_at).getTime();
+      const cooldownMs = 60 * 1000;
+      if (elapsedMs < cooldownMs) {
+        const remainingSec = Math.ceil((cooldownMs - elapsedMs) / 1000);
+        return res.status(429).json({
+          success: false,
+          message: `Please wait ${remainingSec} second${remainingSec === 1 ? '' : 's'} before requesting a new code.`
+        });
+      }
+    }
+
+    const smsResult = await smsService.sendPhoneOTP({ phone: normalizedPhone });
+
+    if (!smsResult.configured) {
+      return res.status(503).json({
+        success: false,
+        configured: false,
+        message: smsResult.message
+      });
+    }
+
+    if (!smsResult.success) {
+      return res.status(400).json({
+        success: false,
+        message: smsResult.message
+      });
+    }
+
+    const expires_at = new Date(Date.now() + 10 * 60 * 1000);
+    await RegistrationVerification.findOneAndUpdate(
+      { target: normalizedPhone, type: 'phone' },
+      {
+        target: normalizedPhone,
+        type: 'phone',
+        verified: false,
+        verified_at: null,
+        attempts: 0,
+        last_sent_at: new Date(),
+        $inc: { send_count: 1 },
+        expires_at,
+        consumed: false
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: `Verification code sent via SMS to ${normalizedPhone}.`
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Verify Registration Phone OTP (Twilio Verify v2)
+ * @route   POST /api/auth/verify-registration-phone-otp
+ * @access  Public
+ */
+exports.verifyRegistrationPhoneOTP = async (req, res, next) => {
+  try {
+    const { phone, country_code, otp } = req.body;
+    const activeCountryCode = country_code || '+91';
+
+    if (!isValidPhone(phone, activeCountryCode)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid phone number.'
+      });
+    }
+
+    if (!otp || !/^\d{4,8}$/.test(String(otp).trim())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid verification code.'
+      });
+    }
+
+    const normalizedPhone = normalizePhone(phone, activeCountryCode);
+    const cleanOtp = String(otp).trim();
+
+    const record = await RegistrationVerification.findOne({
+      target: normalizedPhone,
+      type: 'phone'
+    });
+
+    if (!record || new Date() > new Date(record.expires_at)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Verification code has expired or was not requested. Please request a new code.'
+      });
+    }
+
+    if (record.attempts >= 5) {
+      return res.status(400).json({
+        success: false,
+        message: 'Too many failed verification attempts. Please request a new code.'
+      });
+    }
+
+    const smsCheck = await smsService.verifyPhoneOTP({
+      phone: normalizedPhone,
+      otp: cleanOtp
+    });
+
+    if (!smsCheck.configured) {
+      return res.status(503).json({
+        success: false,
+        configured: false,
+        message: smsCheck.message
+      });
+    }
+
+    if (!smsCheck.verified) {
+      record.attempts += 1;
+      await record.save();
+      const remaining = Math.max(0, 5 - record.attempts);
+      return res.status(400).json({
+        success: false,
+        message: `${smsCheck.message} (${remaining} attempt${remaining === 1 ? '' : 's'} remaining)`
+      });
+    }
+
+    // Mark as verified
+    record.verified = true;
+    record.verified_at = new Date();
+    await record.save();
+
+    // Generate short-lived signed phone verification token
+    const phone_verification_token = generateVerificationToken(
+      normalizedPhone,
+      'phone',
+      record._id.toString()
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Phone number verified successfully.',
+      phone_verification_token
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+

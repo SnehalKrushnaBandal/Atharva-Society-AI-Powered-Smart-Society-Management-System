@@ -14,14 +14,14 @@ const UserSchema = new mongoose.Schema({
     unique: true,
     lowercase: true,
     trim: true,
-    match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please enter a valid email']
+    match: [/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, 'Please enter a valid email address']
   },
   phone: {
     type: String,
     required: [true, 'Phone number is required'],
     unique: true,
     trim: true,
-    match: [/^[6-9]\d{9}$/, 'Please enter a valid 10-digit phone number']
+    match: [/^[6-9]\d{9}$|^\+[1-9]\d{6,14}$/, 'Please enter a valid phone number']
   },
   flat_no: {
     type: String,
@@ -56,6 +56,32 @@ const UserSchema = new mongoose.Schema({
     type: Boolean,
     default: true // Auto-verified for now
   },
+  approval_status: {
+    type: String,
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'approved'
+  },
+  approved_by: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  approved_at: {
+    type: Date,
+    default: null
+  },
+  rejection_reason: {
+    type: String,
+    default: null
+  },
+  is_email_verified: {
+    type: Boolean,
+    default: true
+  },
+  is_phone_verified: {
+    type: Boolean,
+    default: false
+  },
   otp: {
     type: String,
     default: null
@@ -71,6 +97,7 @@ const UserSchema = new mongoose.Schema({
 // Indexes
 UserSchema.index({ flat_no: 1, resident_type: 1 });
 UserSchema.index({ role: 1 });
+UserSchema.index({ approval_status: 1 });
 
 // Hash password before saving
 UserSchema.pre('save', async function() {

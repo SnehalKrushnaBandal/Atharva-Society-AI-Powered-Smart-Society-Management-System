@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { useEmergency } from '@/hooks/useEmergency';
@@ -10,6 +10,7 @@ import EmergencyBanner from '@/components/dashboard/EmergencyBanner';
 import { Toaster } from '@/components/ui/toaster';
 import { useToast } from '@/hooks/use-toast';
 import { AiAssistantWidget } from '@/components/dashboard';
+import PushNotificationPrompt from '@/components/dashboard/PushNotificationPrompt';
 
 export default function DashboardLayout({
   children,
@@ -31,6 +32,25 @@ export default function DashboardLayout({
 
   // Check if user can resolve emergency (manager or admin)
   const canResolve = user?.role === 'manager' || user?.role === 'admin';
+
+  // Immediate foreground toast notification & vibration when an active emergency is detected
+  const alertedEmergencyIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (activeEmergency && activeEmergency._id && activeEmergency._id !== alertedEmergencyIdRef.current) {
+      alertedEmergencyIdRef.current = activeEmergency._id;
+      toast({
+        title: `🚨 EMERGENCY ALERT - Flat ${activeEmergency.flat_no}`,
+        description: `Lift emergency reported in Flat ${activeEmergency.flat_no}. Immediate action required!`,
+        variant: 'destructive',
+      });
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate([400, 200, 400]);
+      }
+    } else if (!activeEmergency) {
+      alertedEmergencyIdRef.current = null;
+    }
+  }, [activeEmergency, toast]);
 
   const handleResolve = async (id: string) => {
     try {
@@ -76,7 +96,7 @@ export default function DashboardLayout({
         <Sidebar />
         {/* Main content area with proper spacing for sidebar and mobile bottom nav */}
         <main className="flex-1 lg:ml-64 min-h-[calc(100vh-4rem)]">
-          <div className="p-4 lg:p-8 pb-24 lg:pb-8 max-w-7xl mx-auto">
+          <div className="p-3 sm:p-4 lg:p-8 pb-24 lg:pb-8 max-w-7xl mx-auto">
             {/* Emergency Banner - shows globally when active */}
             {activeEmergency && (
               <div className="mb-6">
@@ -89,6 +109,8 @@ export default function DashboardLayout({
                 />
               </div>
             )}
+            {/* Push notification prompt for eligible staff */}
+            <PushNotificationPrompt />
             {children}
           </div>
         </main>

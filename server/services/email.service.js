@@ -606,10 +606,10 @@ exports.sendEmergencyAlert = async (data) => {
     };
 
     const response = await brevoClient.apiInstance.sendTransacEmail(sendSmtpEmail);
-    console.log('Emergency alert email sent:', email);
+    console.log('Emergency alert email request accepted by provider');
     return response;
   } catch (error) {
-    console.error('Error sending emergency alert email:', error);
+    console.error('Error sending emergency alert email:', error?.message || 'Provider request failed');
     throw error;
   }
 };
@@ -742,10 +742,10 @@ exports.sendEmergencyResolved = async (data) => {
     };
 
     const response = await brevoClient.apiInstance.sendTransacEmail(sendSmtpEmail);
-    console.log('Emergency resolved email sent:', email);
+    console.log('Emergency resolved email request accepted by provider');
     return response;
   } catch (error) {
-    console.error('Error sending emergency resolved email:', error);
+    console.error('Error sending emergency resolved email:', error?.message || 'Provider request failed');
     throw error;
   }
 };
@@ -1079,6 +1079,91 @@ exports.sendPasswordResetConfirmation = async (data) => {
     return response;
   } catch (error) {
     console.error('Error sending password reset confirmation email:', error);
+    throw error;
+  }
+};
+
+/**
+ * Send Registration Email Verification OTP
+ * @param {Object} data
+ * @param {string} data.email - Recipient email
+ * @param {string} [data.name] - Recipient name
+ * @param {string} data.otp - 6-digit verification code
+ * @param {number} [data.expiryMinutes=10] - Expiry in minutes
+ */
+exports.sendRegistrationEmailOTP = async (data) => {
+  try {
+    const { email, name, otp, expiryMinutes = 10 } = data;
+
+    const sendSmtpEmail = {
+      to: [{ email, name: name || 'Resident' }],
+      subject: 'Verify Your Email Address - Atharva Society',
+      htmlContent: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Email Verification OTP</title>
+        </head>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <div style="background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%); padding: 30px; border-radius: 10px 10px 0 0;">
+            <h1 style="color: white; margin: 0; text-align: center;">🏢 Atharva Society</h1>
+            <p style="color: rgba(255,255,255,0.9); text-align: center; margin: 10px 0 0 0;">Resident Registration Verification</p>
+          </div>
+          
+          <div style="background: #f9f9f9; padding: 30px; border: 1px solid #e0e0e0; border-top: none; border-radius: 0 0 10px 10px;">
+            <p style="margin-bottom: 20px;">Hello${name ? ` <strong>${name}</strong>` : ''},</p>
+            
+            <p>Thank you for registering with Atharva Society. Please enter the One-Time Password (OTP) below to verify your email address:</p>
+            
+            <div style="background: #0D9488; border-radius: 12px; padding: 25px; margin: 25px 0; text-align: center;">
+              <p style="color: rgba(255,255,255,0.8); font-size: 14px; margin: 0 0 10px 0;">Your Email Verification Code</p>
+              <h2 style="color: white; font-size: 42px; letter-spacing: 12px; margin: 0; font-family: monospace;">${otp}</h2>
+            </div>
+            
+            <div style="background: #FEF3C7; border: 1px solid #F59E0B; border-radius: 8px; padding: 15px; margin: 20px 0;">
+              <p style="margin: 0; color: #92400E; font-size: 14px;">
+                <strong>⏰ Security Note:</strong> This OTP is valid for <strong>${expiryMinutes} minutes</strong>. Do not share this code with anyone.
+              </p>
+            </div>
+            
+            <p style="color: #666; font-size: 14px;">
+              If you did not initiate this registration request, please disregard this email.
+            </p>
+            
+            <hr style="border: none; border-top: 1px solid #e0e0e0; margin: 30px 0;">
+            
+            <p style="color: #999; font-size: 12px; text-align: center; margin-bottom: 0;">
+              This is an automated notification from Atharva Society Smart Management System.<br>
+              Please do not reply to this email.
+            </p>
+          </div>
+        </body>
+        </html>
+      `,
+      textContent: `
+        Email Verification OTP - Atharva Society
+        
+        Hello${name ? ` ${name}` : ''},
+        
+        Use the following OTP to verify your email address for Atharva Society registration:
+        
+        Your OTP: ${otp}
+        
+        This OTP is valid for ${expiryMinutes} minutes.
+        If you did not initiate this registration request, please disregard this email.
+        
+        - Atharva Society
+      `,
+      sender: brevoClient.defaultSender
+    };
+
+    const response = await brevoClient.apiInstance.sendTransacEmail(sendSmtpEmail);
+    console.log('Registration verification email sent to:', email);
+    return response;
+  } catch (error) {
+    console.error('Error sending registration email OTP:', error);
     throw error;
   }
 };
